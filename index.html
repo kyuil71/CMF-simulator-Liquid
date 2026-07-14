@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>메타볼 액체 시뮬레이션 — 물과 기름</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#141a26; --panel2:#1a2233; --line:#26304a;
+    --text:#dfe6f2; --dim:#8b96ad; --accent:#4cc3ff; --accent2:#ffb054;
+    --radius:16px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:radial-gradient(1200px 700px at 20% -10%, #121a2b 0%, var(--bg) 55%);
+    color:var(--text);
+    font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Segoe UI",system-ui,sans-serif;
+    display:flex; flex-direction:column; align-items:center;
+    padding:22px 18px 40px;
+    -webkit-font-smoothing:antialiased;
+  }
+  header{width:100%; max-width:1180px; margin-bottom:14px; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;}
+  header h1{font-size:19px; font-weight:700; letter-spacing:-.3px;}
+  header h1 em{font-style:normal; color:var(--accent);}
+  header p{font-size:12.5px; color:var(--dim);}
+
+  .app{
+    width:100%; max-width:1180px;
+    display:grid; grid-template-columns:1fr 316px; gap:16px;
+    align-items:start;
+  }
+  @media (max-width:940px){ .app{grid-template-columns:1fr;} }
+
+  /* ---------- Canvas ---------- */
+  .stage{
+    position:relative; width:100%; aspect-ratio:16/10;
+    border-radius:var(--radius); overflow:hidden;
+    background:#000;
+    box-shadow:0 18px 50px -18px rgba(0,0,0,.7), inset 0 0 0 1px var(--line);
+  }
+  .stage canvas{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair;}
+  .hint{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    pointer-events:none; transition:opacity .8s ease;
+    font-size:15px; letter-spacing:.02em; color:rgba(255,255,255,.9);
+    text-shadow:0 2px 12px rgba(0,0,0,.5);
+  }
+  .hint span{
+    padding:10px 18px; border-radius:999px;
+    background:rgba(10,14,22,.5); backdrop-filter:blur(4px);
+    border:1px solid rgba(255,255,255,.14);
+    animation:breath 2.6s ease-in-out infinite;
+  }
+  .hint.hide{opacity:0;}
+  @keyframes breath{0%,100%{transform:scale(1); opacity:.85} 50%{transform:scale(1.035); opacity:1}}
+  @media (prefers-reduced-motion:reduce){ .hint span{animation:none;} }
+
+  /* ---------- Panel ---------- */
+  .panel{
+    background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);
+    border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px 16px 18px; display:flex; flex-direction:column; gap:14px;
+  }
+  .group h2{
+    font-size:11px; font-weight:700; letter-spacing:.12em; color:var(--dim);
+    text-transform:uppercase; margin-bottom:9px;
+  }
+
+  /* 떨어뜨릴 액체 선택 */
+  .seg{display:flex; background:rgba(0,0,0,.28); border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px;}
+  .seg button{
+    flex:1; min-width:0; padding:8px 4px; font-size:12.5px; font-weight:600;
+    color:var(--dim); background:transparent; border:none; border-radius:7px;
+    cursor:pointer; transition:background .15s,color .15s;
+  }
+  .seg button.on{color:#0b1220; font-weight:700;}
+  .seg button#modeWater.on{background:linear-gradient(135deg,#54b4ff,#1e88ff); color:#fff;}
+  .seg button#modeOil.on{background:linear-gradient(135deg,#ffc44d,#ff9800); color:#3a2400;}
+  .seg button#modeMix.on{background:linear-gradient(135deg,#54b4ff 0%,#54b4ff 48%,#ffb03a 52%,#ffb03a 100%); color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.35);}
+  .seg button:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}
+
+  .sliders{display:flex; flex-direction:column; gap:9px;}
+  .slider-row{display:grid; grid-template-columns:88px 1fr 40px; align-items:center; gap:10px;}
+  .slider-row label{font-size:12.5px; color:var(--text);}
+  .slider-row output{
+    font-size:11.5px; font-variant-numeric:tabular-nums; text-align:right;
+    color:var(--accent); background:rgba(76,195,255,.08);
+    border:1px solid rgba(76,195,255,.18); border-radius:6px; padding:2px 5px;
+  }
+  .slider-row.dimmed{opacity:.4; pointer-events:none;}
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:4px;
+    background:#2a3450; border-radius:99px; outline:none; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:15px; height:15px; border-radius:50%;
+    background:var(--accent); border:2px solid #0b1220;
+    box-shadow:0 0 0 2px rgba(76,195,255,.35); transition:transform .12s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15);}
+  input[type=range]::-moz-range-thumb{
+    width:13px; height:13px; border-radius:50%; background:var(--accent);
+    border:2px solid #0b1220; box-shadow:0 0 0 2px rgba(76,195,255,.35);
+  }
+  input[type=range]:focus-visible{box-shadow:0 0 0 3px rgba(76,195,255,.4); border-radius:99px;}
+
+  .colors{display:grid; grid-template-columns:repeat(3,1fr); gap:8px;}
+  .color-item{
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+    background:rgba(255,255,255,.03); border:1px solid var(--line);
+    border-radius:10px; padding:9px 4px;
+  }
+  .color-item label{font-size:11.5px; color:var(--dim);}
+  input[type=color]{
+    -webkit-appearance:none; appearance:none; width:44px; height:30px;
+    border:none; border-radius:8px; background:none; cursor:pointer; padding:0;
+  }
+  input[type=color]::-webkit-color-swatch-wrapper{padding:0;}
+  input[type=color]::-webkit-color-swatch{border:1px solid rgba(255,255,255,.25); border-radius:8px;}
+  input[type=color]::-moz-color-swatch{border:1px solid rgba(255,255,255,.25); border-radius:8px;}
+
+  .btn-row{display:flex; gap:8px; flex-wrap:wrap;}
+  .btn-row > button{
+    flex:1; min-width:84px; padding:9px 10px; font-size:12.5px; font-weight:600;
+    font-family:inherit; color:var(--text); letter-spacing:-.2px;
+    background:rgba(255,255,255,.05); border:1px solid var(--line);
+    border-radius:10px; cursor:pointer;
+    transition:background .15s, transform .1s, border-color .15s;
+  }
+  .btn-row > button:hover{background:rgba(255,255,255,.1); border-color:#3a4870;}
+  .btn-row > button:active{transform:scale(.97);}
+  .btn-row > button:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  button.preset{position:relative; padding-left:24px;}
+  button.preset::before{
+    content:""; position:absolute; left:10px; top:50%; transform:translateY(-50%);
+    width:8px; height:8px; border-radius:50%;
+  }
+  #presetDrop::before{background:linear-gradient(135deg,#ffffff,#ff2e2e);}
+  #presetLava::before{background:linear-gradient(135deg,#8b3fe4,#ff2e63);}
+  #presetMercury::before{background:linear-gradient(135deg,#e6ecf5,#5b6472);}
+  button.warn:hover{border-color:#a33 !important; background:rgba(200,60,60,.15) !important;}
+  button#pauseBtn.paused{border-color:var(--accent2); color:var(--accent2);}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>메타볼 액체 시뮬레이션 <em>· 물 × 기름</em></h1>
+  <p>물과 기름은 서로 밀어내며 섞이지 않습니다. 화면을 드래그해 액체를 부어 보세요.</p>
+</header>
+
+<div class="app">
+
+  <div class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hint" id="hint"><span>화면을 터치하여 물방울을 떨어뜨려 보세요</span></div>
+  </div>
+
+  <aside class="panel">
+
+    <div class="group">
+      <h2>떨어뜨릴 액체</h2>
+      <div class="seg" role="group" aria-label="떨어뜨릴 액체 선택">
+        <button id="modeWater" class="on">물</button>
+        <button id="modeOil">기름</button>
+        <button id="modeMix">혼합</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>액체 속성</h2>
+      <div class="sliders">
+        <div class="slider-row"><label for="sSpeed">속도 (%)</label><input type="range" id="sSpeed" min="10" max="200" value="50"><output id="oSpeed">50</output></div>
+        <div class="slider-row"><label for="sSize">방울 크기</label><input type="range" id="sSize" min="20" max="300" value="135"><output id="oSize">135</output></div>
+        <div class="slider-row"><label for="sVisc">점도</label><input type="range" id="sVisc" min="1" max="100" value="12"><output id="oVisc">12</output></div>
+        <div class="slider-row"><label for="sGloss">광택</label><input type="range" id="sGloss" min="0" max="100" value="80"><output id="oGloss">80</output></div>
+        <div class="slider-row"><label for="sOpacity">투명도</label><input type="range" id="sOpacity" min="0" max="100" value="58"><output id="oOpacity">58</output></div>
+        <div class="slider-row"><label for="sIrr">불규칙성</label><input type="range" id="sIrr" min="0" max="100" value="28"><output id="oIrr">28</output></div>
+        <div class="slider-row"><label for="sLife">수명 (초)</label><input type="range" id="sLife" min="3" max="30" value="14"><output id="oLife">14</output></div>
+        <div class="slider-row" id="oilRow"><label for="sOil">기름 비율</label><input type="range" id="sOil" min="0" max="100" value="40"><output id="oOil">40</output></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>색상</h2>
+      <div class="colors">
+        <div class="color-item"><input type="color" id="cWater" value="#ffffff"><label for="cWater">물</label></div>
+        <div class="color-item"><input type="color" id="cOil" value="#ff2e2e"><label for="cOil">기름</label></div>
+        <div class="color-item"><input type="color" id="cBg" value="#000000"><label for="cBg">배경</label></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>프리셋</h2>
+      <div class="btn-row">
+        <button class="preset" id="presetDrop">물방울</button>
+        <button class="preset" id="presetLava">라바램프</button>
+        <button class="preset" id="presetMercury">수은</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>제어</h2>
+      <div class="btn-row">
+        <button id="clearBtn" class="warn">비우기</button>
+        <button id="pauseBtn">멈춤</button>
+      </div>
+    </div>
+
+  </aside>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+/* ============ DOM & 상태 ============ */
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+const hint = document.getElementById('hint');
+
+const $ = id => document.getElementById(id);
+const sliders = {
+  speed:$('sSpeed'), size:$('sSize'), visc:$('sVisc'), gloss:$('sGloss'), opacity:$('sOpacity'),
+  irr:$('sIrr'), life:$('sLife'), oil:$('sOil')
+};
+const outputs = {
+  speed:$('oSpeed'), size:$('oSize'), visc:$('oVisc'), gloss:$('oGloss'), opacity:$('oOpacity'),
+  irr:$('oIrr'), life:$('oLife'), oil:$('oOil')
+};
+const colors = { water:$('cWater'), oil:$('cOil'), bg:$('cBg') };
+
+const P = {
+  speed:50, size:135, visc:12, gloss:80, opacity:58, irr:28, life:14, oilRatio:40,
+  waterRGB:[255,255,255], oilRGB:[255,46,46], bgRGB:[0,0,0]
+};
+let spawnMode = 'water'; // 'water' | 'oil' | 'mix'
+
+function hexToRgb(h){
+  return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+}
+/* 채도 강화: 셰이딩에 쓰는 액체 색을 더 쨍하게 */
+function boostSat(rgb, s){
+  const [r,g,b] = rgb;
+  const l = 0.299*r + 0.587*g + 0.114*b;
+  const f = c => Math.max(0, Math.min(255, l + (c-l)*s));
+  return [f(r), f(g), f(b)];
+}
+
+for (const k in sliders){
+  sliders[k].addEventListener('input', () => {
+    const v = +sliders[k].value;
+    outputs[k].textContent = v;
+    if (k === 'oil') P.oilRatio = v; else P[k] = v;
+  });
+}
+colors.water.addEventListener('input', e => P.waterRGB = hexToRgb(e.target.value));
+colors.oil  .addEventListener('input', e => P.oilRGB   = hexToRgb(e.target.value));
+colors.bg   .addEventListener('input', e => { P.bgRGB = hexToRgb(e.target.value); buildBg(); });
+
+/* 떨어뜨릴 액체 선택 */
+const modeBtns = { water:$('modeWater'), oil:$('modeOil'), mix:$('modeMix') };
+const oilRow = $('oilRow');
+function setMode(m){
+  spawnMode = m;
+  for (const k in modeBtns) modeBtns[k].classList.toggle('on', k===m);
+  oilRow.classList.toggle('dimmed', m!=='mix'); // 비율 슬라이더는 혼합 모드에서만
+}
+modeBtns.water.addEventListener('click', () => setMode('water'));
+modeBtns.oil  .addEventListener('click', () => setMode('oil'));
+modeBtns.mix  .addEventListener('click', () => setMode('mix'));
+setMode('water');
+
+/* ============ 캔버스 / 스칼라 필드 ============ */
+const FS = 3;               // 필드 다운스케일 (작을수록 선명)
+let W = 0, H = 0;
+let fw = 0, fh = 0;
+let fieldW, fieldO, tmpF;
+let img, off, offCtx;
+let bgBuf;
+
+function resize(){
+  const r = stage.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  W = Math.max(2, Math.round(r.width * dpr));
+  H = Math.max(2, Math.round(r.height * dpr));
+  cv.width = W; cv.height = H;
+  fw = Math.max(2, Math.ceil(W / FS));
+  fh = Math.max(2, Math.ceil(H / FS));
+  fieldW = new Float32Array(fw * fh);
+  fieldO = new Float32Array(fw * fh);
+  tmpF   = new Float32Array(fw * fh);
+  off = document.createElement('canvas');
+  off.width = fw; off.height = fh;
+  offCtx = off.getContext('2d');
+  img = offCtx.createImageData(fw, fh);
+  bgBuf = new Float32Array(fw * fh * 3);
+  buildBg();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+
+/* 배경 버퍼: 은은한 비네트 (굴절 왜곡이 보이도록) */
+function buildBg(){
+  if (!bgBuf) return;
+  const [br,bg_,bb] = P.bgRGB;
+  const cx = fw/2, cy = fh/2, maxD = Math.hypot(cx,cy);
+  for (let y=0; y<fh; y++){
+    for (let x=0; x<fw; x++){
+      const d = Math.hypot(x-cx, y-cy)/maxD;
+      const k = 1.04 - d*d*0.16;
+      const i = (y*fw+x)*3;
+      bgBuf[i]=Math.min(255,br*k); bgBuf[i+1]=Math.min(255,bg_*k); bgBuf[i+2]=Math.min(255,bb*k);
+    }
+  }
+}
+
+/* ============ 입자 & 물결 ============ */
+const MAX_P = 220;
+const particles = [];
+
+function spawnParticle(x, y){
+  if (particles.length >= MAX_P) particles.shift();
+  let type;
+  if (spawnMode === 'water') type = 0;
+  else if (spawnMode === 'oil') type = 1;
+  else type = Math.random()*100 < P.oilRatio ? 1 : 0;
+  const r = P.size * (0.75 + Math.random()*0.5);
+  particles.push({
+    x, y,
+    vx:(Math.random()-0.5)*220, vy:(Math.random()-0.4)*160,
+    r, type,
+    life:P.life, maxLife:P.life, age:0,
+    phase:Math.random()*Math.PI*2
+  });
+}
+
+/* ============ 포인터 ============ */
+const pointer = {x:-9999, y:-9999, inside:false, down:false};
+let lastSpawn = 0, lastSpawnPos = null;
+
+function toCanvas(e){
+  const r = cv.getBoundingClientRect();
+  return [ (e.clientX - r.left)/r.width * W, (e.clientY - r.top)/r.height * H ];
+}
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  const [x,y] = toCanvas(e);
+  pointer.x=x; pointer.y=y; pointer.inside=true; pointer.down=true;
+  hint.classList.add('hide');
+  spawnParticle(x,y);
+  lastSpawn = performance.now(); lastSpawnPos=[x,y];
+});
+cv.addEventListener('pointermove', e => {
+  const [x,y] = toCanvas(e);
+  pointer.x=x; pointer.y=y; pointer.inside=true;
+  if (pointer.down){
+    const now = performance.now();
+    const dist = lastSpawnPos ? Math.hypot(x-lastSpawnPos[0], y-lastSpawnPos[1]) : 1e9;
+    if (now - lastSpawn > 80 || dist > P.size*0.9){
+      spawnParticle(x,y);
+      lastSpawn = now; lastSpawnPos=[x,y];
+    }
+  }
+});
+const release = () => { pointer.down=false; };
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+cv.addEventListener('pointerleave', () => { pointer.inside=false; pointer.down=false; });
+
+/* ============ 물리 ============ */
+function physics(dt, time){
+  dt *= P.speed / 100;                           // 전역 속도 배율
+  const damp = Math.exp(-P.visc * 0.055 * dt);   // 점도 감쇠 (지수형)
+  const G_WATER = 300, G_OIL = -130;             // 물은 가라앉고 기름은 떠오름
+
+  for (let i=particles.length-1; i>=0; i--){
+    const p = particles[i];
+    p.age += dt; p.life -= dt;
+    if (p.life <= 0){ particles.splice(i,1); continue; }
+
+    // 중력 / 부력
+    p.vy += (p.type===0 ? G_WATER : G_OIL) * dt;
+
+    // 배경 대류: 은은하게 계속 일렁이는 힘
+    const drift = 1 + (100-P.visc)/100;
+    p.vx += Math.sin(time*1.1 + p.phase*2.3) * 95 * drift * dt;
+    p.vy += Math.cos(time*0.9 + p.phase*1.7) * 65 * drift * dt;
+
+    // 포인터 회피 (호버 시 밀려남)
+    if (pointer.inside && !pointer.down){
+      const dx = p.x - pointer.x, dy = p.y - pointer.y;
+      const d = Math.hypot(dx,dy), R = 130 + p.r*0.5;
+      if (d < R && d > 0.01){
+        const f = (1 - d/R) * 2200;
+        p.vx += dx/d * f * dt; p.vy += dy/d * f * dt;
+      }
+    }
+    p.vx *= damp; p.vy *= damp;
+  }
+
+  // 쌍 상호작용: 같은 상(相)은 응집, 다른 상은 강한 반발
+  const n = particles.length;
+  for (let i=0; i<n; i++){
+    const a = particles[i];
+    for (let j=i+1; j<n; j++){
+      const b = particles[j];
+      const dx = b.x-a.x, dy = b.y-a.y;
+      const d2 = dx*dx+dy*dy;
+      const same = a.type===b.type;
+      const range = (a.r+b.r) * (same ? 0.72 : 1.28);
+      if (d2 > range*range || d2 < 1e-4) continue;
+      const d = Math.sqrt(d2);
+      const overlap = 1 - d/range;
+      const k = same ? 1100 : 4200;
+      const f = overlap*overlap * k;
+      const ux = dx/d, uy = dy/d;
+      a.vx -= ux*f*dt; a.vy -= uy*f*dt;
+      b.vx += ux*f*dt; b.vy += uy*f*dt;
+      if (same && overlap < 0.45){
+        const c = 320*dt;
+        a.vx += ux*c; a.vy += uy*c;
+        b.vx -= ux*c; b.vy -= uy*c;
+      }
+    }
+  }
+
+  // 비혼화 배출: 반대 상(相)의 필드 내부에 있으면 가장 가까운 경계 쪽으로 짜내듯 밀어냄
+  if (fw > 4){
+    for (const p of particles){
+      const opp = p.type===0 ? fieldO : fieldW;   // 반대 액체의 스칼라 필드
+      let cx = (p.x/FS)|0, cy = (p.y/FS)|0;
+      if (cx<2) cx=2; else if (cx>fw-3) cx=fw-3;
+      if (cy<2) cy=2; else if (cy>fh-3) cy=fh-3;
+      const idx = cy*fw+cx;
+      const val = opp[idx];
+      if (val < 0.18) continue;                   // 반대 액체 속에 잠겨있지 않음
+      let gx = opp[idx+2] - opp[idx-2];
+      let gy = opp[idx+2*fw] - opp[idx-2*fw];
+      let gm = Math.hypot(gx,gy);
+      if (gm < 0.015){                            // 정중앙: 대칭 깨뜨리기
+        const a = p.phase + p.age*3;
+        gx = -Math.cos(a); gy = -Math.sin(a); gm = 1;
+      }
+      const depth = Math.min(1.6, val);           // 깊이 잠길수록 강하게
+      const F = 5200 * depth;
+      p.vx -= gx/gm * F * dt;                     // 필드 내리막(경계) 방향으로 배출
+      p.vy -= gy/gm * F * dt;
+      p.vx *= Math.exp(-1.6*dt*depth);            // 배출 중 과속 방지용 점성
+      p.vy *= Math.exp(-1.6*dt*depth);
+    }
+  }
+
+  // 이동 + 벽 처리
+  for (const p of particles){
+    const vmax = 1100;
+    const sp = Math.hypot(p.vx,p.vy);
+    if (sp > vmax){ p.vx = p.vx/sp*vmax; p.vy = p.vy/sp*vmax; }
+    p.x += p.vx*dt; p.y += p.vy*dt;
+    const m = p.r*0.42;
+    if (p.x < m){ p.x=m; p.vx = Math.abs(p.vx)*0.55; }
+    if (p.x > W-m){ p.x=W-m; p.vx = -Math.abs(p.vx)*0.55; }
+    if (p.y < m){ p.y=m; p.vy = Math.abs(p.vy)*0.55; }
+    if (p.y > H-m){ p.y=H-m; p.vy = -Math.abs(p.vy)*0.5; p.vx *= 0.97; }
+  }
+}
+
+/* ============ 필드 생성 & 블러 ============ */
+function splat(time){
+  fieldW.fill(0); fieldO.fill(0);
+  const irr = P.irr/100;
+  for (const p of particles){
+    const lifeFrac = p.life / p.maxLife;
+    const grow = Math.min(1, p.age/0.3);
+    const fade = Math.min(1, lifeFrac*3);
+    const wob = 1 + irr*0.28*Math.sin(time*2.6 + p.phase);
+    const R = Math.max(3, p.r * grow * fade * wob) / FS;
+    const cx = p.x/FS + irr*(p.r*0.15/FS)*Math.sin(time*2.0+p.phase*2);
+    const cy = p.y/FS + irr*(p.r*0.15/FS)*Math.cos(time*2.4+p.phase);
+    const field = p.type===0 ? fieldW : fieldO;
+    const R2 = R*R;
+    const x0 = Math.max(0, Math.floor(cx-R)), x1 = Math.min(fw-1, Math.ceil(cx+R));
+    const y0 = Math.max(0, Math.floor(cy-R)), y1 = Math.min(fh-1, Math.ceil(cy+R));
+    for (let y=y0; y<=y1; y++){
+      const dy = y-cy, dy2 = dy*dy, row = y*fw;
+      for (let x=x0; x<=x1; x++){
+        const dx = x-cx;
+        const q = (dx*dx+dy2)/R2;
+        if (q < 1){
+          const t = 1-q;
+          field[row+x] += t*t*1.5;
+        }
+      }
+    }
+  }
+  blur3(fieldW); blur3(fieldO);
+}
+
+function blur3(f){ // 분리형 박스 블러 1패스: 병합은 매끄럽게, 윤곽은 유지
+  for (let y=0; y<fh; y++){
+    const row = y*fw;
+    let prev = f[row];
+    for (let x=1; x<fw-1; x++){
+      const c = f[row+x];
+      tmpF[row+x] = (prev + c + f[row+x+1]) / 3;
+      prev = c;
+    }
+    tmpF[row] = f[row]; tmpF[row+fw-1] = f[row+fw-1];
+  }
+  for (let x=0; x<fw; x++){
+    let prev = tmpF[x];
+    for (let y=1; y<fh-1; y++){
+      const i = y*fw+x;
+      const c = tmpF[i];
+      f[i] = (prev + c + tmpF[i+fw]) / 3;
+      prev = c;
+    }
+    f[x] = tmpF[x]; f[(fh-1)*fw+x] = tmpF[(fh-1)*fw+x];
+  }
+}
+
+/* ============ 픽셀 셰이딩 (법선 · 조명 · 굴절 · 그림자 · 윤곽) ============ */
+const smooth = (a,b,v) => { const t = Math.min(1, Math.max(0, (v-a)/(b-a))); return t*t*(3-2*t); };
+
+function shade(){
+  const d = img.data;
+  const T0 = 0.30, T1 = 0.375;            // 좁은 밴드 → 또렷한 외곽선
+  const HSC = 9;
+  let lx=-0.45, ly=-0.62, lz=0.65;
+  const lm = Math.hypot(lx,ly,lz); lx/=lm; ly/=lm; lz/=lm;
+  let hx=lx, hy=ly, hz=lz+1;
+  const hm = Math.hypot(hx,hy,hz); hx/=hm; hy/=hm; hz/=hm;
+
+  const shin = 10 + P.gloss*1.6;
+  const specI = (P.gloss/100)*1.3;
+  const alphaBase = 0.14 + P.opacity*0.0082;
+  const refrK = 6;
+  const [wr,wg,wb] = boostSat(P.waterRGB, 1.45);
+  const [or_,og,ob] = boostSat(P.oilRGB, 1.45);
+  // 그림자 오프셋 (광원 반대 방향, 필드 셀 단위)
+  const sdx = 3, sdy = 5;
+  const bgIsLight = (P.bgRGB[0]+P.bgRGB[1]+P.bgRGB[2]) > 380;
+
+  for (let y=0; y<fh; y++){
+    const row = y*fw;
+    const yU = y>0 ? row-fw : row, yD = y<fh-1 ? row+fw : row;
+    for (let x=0; x<fw; x++){
+      const i = row+x, o4 = i*4, o3 = i*3;
+      const vW = fieldW[i], vO = fieldO[i];
+      const v = vW + vO;
+
+      if (v < T0){ // 배경 (+부드러운 낙하 그림자)
+        let br = bgBuf[o3], bgc = bgBuf[o3+1], bb = bgBuf[o3+2];
+        const sx0 = x-sdx < 0 ? 0 : x-sdx;
+        const sy0 = y-sdy < 0 ? 0 : y-sdy;
+        const si = sy0*fw + sx0;
+        const vs = fieldW[si] + fieldO[si];
+        if (vs > T0){
+          const sk = 1 - (bgIsLight?0.15:0.28) * smooth(T0, T0+0.35, vs);
+          br*=sk; bgc*=sk; bb*=sk;
+        }
+        d[o4]=br; d[o4+1]=bgc; d[o4+2]=bb; d[o4+3]=255;
+        continue;
+      }
+
+      // 법선
+      const xl = x>0 ? i-1 : i, xr = x<fw-1 ? i+1 : i;
+      const gx = (fieldW[xr]+fieldO[xr]) - (fieldW[xl]+fieldO[xl]);
+      const gy = (fieldW[x+yD]+fieldO[x+yD]) - (fieldW[x+yU]+fieldO[x+yU]);
+      let nx = -gx*HSC, ny = -gy*HSC, nz = 1;
+      const nm = Math.hypot(nx,ny,nz); nx/=nm; ny/=nm; nz/=nm;
+
+      // 굴절: 법선 방향으로 배경 샘플 오프셋
+      let sx = x + (nx*refrK|0), sy = y + (ny*refrK|0);
+      if (sx<0) sx=0; else if (sx>=fw) sx=fw-1;
+      if (sy<0) sy=0; else if (sy>=fh) sy=fh-1;
+      const b3 = (sy*fw+sx)*3;
+      const bgR = bgBuf[b3], bgG = bgBuf[b3+1], bgB = bgBuf[b3+2];
+
+      // 조명
+      const ndl = Math.max(0, nx*lx+ny*ly+nz*lz);
+      const shadeMul = 0.62 + 0.5*ndl;
+      const ndh = Math.max(0, nx*hx+ny*hy+nz*hz);
+      let spec = Math.pow(ndh, shin) * specI;
+      spec += Math.pow(ndh, 7) * 0.10 * (P.gloss/100);   // 넓은 윤광
+      const specC = spec*255;
+      const fres = Math.pow(1-nz, 1.25);                 // 프레넬: 가장자리 진하게
+
+      const isOil = vO > vW;
+      const LR = isOil?or_:wr, LG = isOil?og:wg, LB = isOil?ob:wb;
+
+      const edge = smooth(T0, T1, v);
+      let a = alphaBase * (0.42 + 0.95*fres) * edge;     // 중앙은 맑고 테두리는 진하게
+      if (isOil) a *= 1.22;                              // 기름은 더 불투명
+      if (a > 0.97) a = 0.97;
+
+      let R = bgR*(1-a) + LR*shadeMul*a + specC;
+      let Gc = bgG*(1-a) + LG*shadeMul*a + specC;
+      let B = bgB*(1-a) + LB*shadeMul*a + specC;
+
+      // 또렷한 외곽 컨투어: 임계 밴드에서 어둡게
+      const contour = edge*(1-edge)*4;
+      if (contour > 0.02){
+        const ck = 1 - contour*0.52;
+        R*=ck; Gc*=ck; B*=ck;
+      }
+
+      // 물-기름 경계: 어두운 계면선
+      const boundary = Math.min(vW, vO);
+      if (boundary > 0.12){
+        const bk = 1 - Math.min(0.45, (boundary-0.12)*1.8);
+        R*=bk; Gc*=bk; B*=bk;
+      }
+
+      d[o4]   = R>255?255:R;
+      d[o4+1] = Gc>255?255:Gc;
+      d[o4+2] = B>255?255:B;
+      d[o4+3] = 255;
+    }
+  }
+  offCtx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(off, 0, 0, W, H);
+}
+
+/* ============ 메인 루프 ============ */
+let paused = false, last = performance.now(), simTime = 0;
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.033, (now-last)/1000);
+  last = now;
+  if (!paused){
+    simTime += dt * P.speed/100;
+    physics(dt, simTime);
+  }
+  splat(simTime);
+  shade();
+}
+requestAnimationFrame(loop);
+
+/* ============ 버튼 / 프리셋 ============ */
+const pauseBtn = $('pauseBtn');
+pauseBtn.addEventListener('click', () => {
+  paused = !paused;
+  pauseBtn.textContent = paused ? '재생' : '멈춤';
+  pauseBtn.classList.toggle('paused', paused);
+});
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT'){
+    e.preventDefault(); pauseBtn.click();
+  }
+});
+$('clearBtn').addEventListener('click', () => {
+  particles.length = 0;
+});
+
+function applyPreset(cfg){
+  for (const k of ['speed','size','visc','gloss','opacity','irr','life']){
+    sliders[k].value = cfg[k];
+    sliders[k].dispatchEvent(new Event('input'));
+  }
+  sliders.oil.value = cfg.oil;
+  sliders.oil.dispatchEvent(new Event('input'));
+  colors.water.value = cfg.water; colors.water.dispatchEvent(new Event('input'));
+  colors.oil.value   = cfg.oilC;  colors.oil.dispatchEvent(new Event('input'));
+  colors.bg.value    = cfg.bg;    colors.bg.dispatchEvent(new Event('input'));
+  setMode(cfg.mode || 'mix');
+}
+$('presetDrop').addEventListener('click', () => applyPreset({
+  speed:50, size:135, visc:10, gloss:82, opacity:58, irr:24, life:14, oil:40,
+  water:'#ffffff', oilC:'#ff2e2e', bg:'#000000', mode:'mix'
+}));
+$('presetLava').addEventListener('click', () => applyPreset({
+  speed:35, size:210, visc:55, gloss:60, opacity:80, irr:50, life:26, oil:60,
+  water:'#8b3fe4', oilC:'#ff2e63', bg:'#180a16', mode:'mix'
+}));
+$('presetMercury').addEventListener('click', () => applyPreset({
+  speed:45, size:150, visc:28, gloss:100, opacity:95, irr:8, life:18, oil:20,
+  water:'#d3dae6', oilC:'#6b7484', bg:'#07090d', mode:'water'
+}));
+
+/* 시작 데모 */
+setTimeout(() => {
+  const saved = spawnMode;
+  spawnMode = 'water';
+  for (let i=0; i<3; i++) spawnParticle(W*(0.28+Math.random()*0.25), H*(0.5+Math.random()*0.25));
+  spawnMode = 'oil';
+  for (let i=0; i<2; i++) spawnParticle(W*(0.58+Math.random()*0.2), H*(0.3+Math.random()*0.2));
+  spawnMode = saved;
+}, 300);
+
+})();
+</script>
+</body>
+</html>
