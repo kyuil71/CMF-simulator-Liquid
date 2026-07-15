@@ -3,12 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>메타볼 액체 시뮬레이션 — 물과 기름</title>
+<title>CMF 시뮬레이션 시리즈 — 액체 & 결정 구조</title>
 <style>
   :root{
-    --bg:#0b0e14; --panel:#141a26; --panel2:#1a2233; --line:#26304a;
-    --text:#dfe6f2; --dim:#8b96ad; --accent:#4cc3ff; --accent2:#ffb054;
-    --radius:16px;
+    --bg:#0b0e14; --line:#26304a; --text:#dfe6f2; --dim:#8b96ad; --accent:#4cc3ff;
   }
   *{box-sizing:border-box; margin:0; padding:0;}
   html,body{height:100%;}
@@ -16,682 +14,81 @@
     background:radial-gradient(1200px 700px at 20% -10%, #121a2b 0%, var(--bg) 55%);
     color:var(--text);
     font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Segoe UI",system-ui,sans-serif;
-    display:flex; flex-direction:column; align-items:center;
-    padding:22px 18px 40px;
+    display:flex; flex-direction:column;
     -webkit-font-smoothing:antialiased;
   }
-  header{width:100%; max-width:1180px; margin-bottom:14px; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;}
-  header h1{font-size:19px; font-weight:700; letter-spacing:-.3px;}
-  header h1 em{font-style:normal; color:var(--accent);}
-  header p{font-size:12.5px; color:var(--dim);}
-
-  .app{
-    width:100%; max-width:1180px;
-    display:grid; grid-template-columns:1fr 316px; gap:16px;
-    align-items:start;
+  .topbar{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    padding:16px 18px 10px;
+    max-width:1216px; width:100%; margin:0 auto;
   }
-  @media (max-width:940px){ .app{grid-template-columns:1fr;} }
-
-  /* ---------- Canvas ---------- */
-  .stage{
-    position:relative; width:100%; aspect-ratio:16/10;
-    border-radius:var(--radius); overflow:hidden;
-    background:#000;
-    box-shadow:0 18px 50px -18px rgba(0,0,0,.7), inset 0 0 0 1px var(--line);
+  .topbar .brand{
+    font-size:10.5px; font-weight:800; letter-spacing:.22em; color:var(--accent);
+    border:1px solid rgba(76,195,255,.35); border-radius:6px; padding:4px 8px;
   }
-  .stage canvas{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair;}
-  .hint{
-    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-    pointer-events:none; transition:opacity .8s ease;
-    font-size:15px; letter-spacing:.02em; color:rgba(255,255,255,.9);
-    text-shadow:0 2px 12px rgba(0,0,0,.5);
+  .topbar button.tab{
+    font-size:12.5px; font-weight:600; color:var(--dim);
+    padding:6px 14px; border-radius:999px; border:1px solid transparent;
+    background:transparent; cursor:pointer; font-family:inherit;
+    transition:color .15s, border-color .15s, background .15s;
   }
-  .hint span{
-    padding:10px 18px; border-radius:999px;
-    background:rgba(10,14,22,.5); backdrop-filter:blur(4px);
-    border:1px solid rgba(255,255,255,.14);
-    animation:breath 2.6s ease-in-out infinite;
+  .topbar button.tab:hover{color:var(--text); border-color:var(--line);}
+  .topbar button.tab.on{
+    color:var(--text); background:rgba(76,195,255,.1);
+    border-color:rgba(76,195,255,.3);
   }
-  .hint.hide{opacity:0;}
-  @keyframes breath{0%,100%{transform:scale(1); opacity:.85} 50%{transform:scale(1.035); opacity:1}}
-  @media (prefers-reduced-motion:reduce){ .hint span{animation:none;} }
-
-  /* ---------- Panel ---------- */
-  .panel{
-    background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);
-    border:1px solid var(--line); border-radius:var(--radius);
-    padding:16px 16px 18px; display:flex; flex-direction:column; gap:14px;
+  .topbar button.tab:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .topbar .note{font-size:11px; color:var(--dim); margin-left:auto;}
+  .frames{flex:1; position:relative; min-height:0;}
+  .frames iframe{
+    position:absolute; inset:0; width:100%; height:100%;
+    border:none; display:block; background:transparent;
   }
-  .group h2{
-    font-size:11px; font-weight:700; letter-spacing:.12em; color:var(--dim);
-    text-transform:uppercase; margin-bottom:9px;
-  }
-
-  /* 떨어뜨릴 액체 선택 */
-  .seg{display:flex; background:rgba(0,0,0,.28); border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px;}
-  .seg button{
-    flex:1; min-width:0; padding:8px 4px; font-size:12.5px; font-weight:600;
-    color:var(--dim); background:transparent; border:none; border-radius:7px;
-    cursor:pointer; transition:background .15s,color .15s;
-  }
-  .seg button.on{color:#0b1220; font-weight:700;}
-  .seg button#modeWater.on{background:linear-gradient(135deg,#54b4ff,#1e88ff); color:#fff;}
-  .seg button#modeOil.on{background:linear-gradient(135deg,#ffc44d,#ff9800); color:#3a2400;}
-  .seg button#modeMix.on{background:linear-gradient(135deg,#54b4ff 0%,#54b4ff 48%,#ffb03a 52%,#ffb03a 100%); color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.35);}
-  .seg button:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}
-
-  .sliders{display:flex; flex-direction:column; gap:9px;}
-  .slider-row{display:grid; grid-template-columns:88px 1fr 40px; align-items:center; gap:10px;}
-  .slider-row label{font-size:12.5px; color:var(--text);}
-  .slider-row output{
-    font-size:11.5px; font-variant-numeric:tabular-nums; text-align:right;
-    color:var(--accent); background:rgba(76,195,255,.08);
-    border:1px solid rgba(76,195,255,.18); border-radius:6px; padding:2px 5px;
-  }
-  .slider-row.dimmed{opacity:.4; pointer-events:none;}
-  input[type=range]{
-    -webkit-appearance:none; appearance:none; width:100%; height:4px;
-    background:#2a3450; border-radius:99px; outline:none; cursor:pointer;
-  }
-  input[type=range]::-webkit-slider-thumb{
-    -webkit-appearance:none; width:15px; height:15px; border-radius:50%;
-    background:var(--accent); border:2px solid #0b1220;
-    box-shadow:0 0 0 2px rgba(76,195,255,.35); transition:transform .12s;
-  }
-  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15);}
-  input[type=range]::-moz-range-thumb{
-    width:13px; height:13px; border-radius:50%; background:var(--accent);
-    border:2px solid #0b1220; box-shadow:0 0 0 2px rgba(76,195,255,.35);
-  }
-  input[type=range]:focus-visible{box-shadow:0 0 0 3px rgba(76,195,255,.4); border-radius:99px;}
-
-  .colors{display:grid; grid-template-columns:repeat(3,1fr); gap:8px;}
-  .color-item{
-    display:flex; flex-direction:column; align-items:center; gap:6px;
-    background:rgba(255,255,255,.03); border:1px solid var(--line);
-    border-radius:10px; padding:9px 4px;
-  }
-  .color-item label{font-size:11.5px; color:var(--dim);}
-  input[type=color]{
-    -webkit-appearance:none; appearance:none; width:44px; height:30px;
-    border:none; border-radius:8px; background:none; cursor:pointer; padding:0;
-  }
-  input[type=color]::-webkit-color-swatch-wrapper{padding:0;}
-  input[type=color]::-webkit-color-swatch{border:1px solid rgba(255,255,255,.25); border-radius:8px;}
-  input[type=color]::-moz-color-swatch{border:1px solid rgba(255,255,255,.25); border-radius:8px;}
-
-  .btn-row{display:flex; gap:8px; flex-wrap:wrap;}
-  .btn-row > button{
-    flex:1; min-width:84px; padding:9px 10px; font-size:12.5px; font-weight:600;
-    font-family:inherit; color:var(--text); letter-spacing:-.2px;
-    background:rgba(255,255,255,.05); border:1px solid var(--line);
-    border-radius:10px; cursor:pointer;
-    transition:background .15s, transform .1s, border-color .15s;
-  }
-  .btn-row > button:hover{background:rgba(255,255,255,.1); border-color:#3a4870;}
-  .btn-row > button:active{transform:scale(.97);}
-  .btn-row > button:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
-  button.preset{position:relative; padding-left:24px;}
-  button.preset::before{
-    content:""; position:absolute; left:10px; top:50%; transform:translateY(-50%);
-    width:8px; height:8px; border-radius:50%;
-  }
-  #presetDrop::before{background:linear-gradient(135deg,#ffffff,#ff2e2e);}
-  #presetLava::before{background:linear-gradient(135deg,#8b3fe4,#ff2e63);}
-  #presetMercury::before{background:linear-gradient(135deg,#e6ecf5,#5b6472);}
-  button.warn:hover{border-color:#a33 !important; background:rgba(200,60,60,.15) !important;}
-  button#pauseBtn.paused{border-color:var(--accent2); color:var(--accent2);}
+  .frames iframe.hidden{display:none;}
 </style>
 </head>
 <body>
 
-<header>
-  <h1>메타볼 액체 시뮬레이션 <em>· 물 × 기름</em></h1>
-  <p>물과 기름은 서로 밀어내며 섞이지 않습니다. 화면을 드래그해 액체를 부어 보세요.</p>
-</header>
+<nav class="topbar">
+  <span class="brand">CMF SIM SERIES</span>
+  <button class="tab on" id="tabFluid">01 액체 · 메타볼</button>
+  <button class="tab" id="tabCrystal">02 금속 · 결정 구조</button>
+  <span class="note">상단 탭으로 시뮬레이션을 전환하세요</span>
+</nav>
 
-<div class="app">
-
-  <div class="stage" id="stage">
-    <canvas id="cv"></canvas>
-    <div class="hint" id="hint"><span>화면을 터치하여 물방울을 떨어뜨려 보세요</span></div>
-  </div>
-
-  <aside class="panel">
-
-    <div class="group">
-      <h2>떨어뜨릴 액체</h2>
-      <div class="seg" role="group" aria-label="떨어뜨릴 액체 선택">
-        <button id="modeWater" class="on">물</button>
-        <button id="modeOil">기름</button>
-        <button id="modeMix">혼합</button>
-      </div>
-    </div>
-
-    <div class="group">
-      <h2>액체 속성</h2>
-      <div class="sliders">
-        <div class="slider-row"><label for="sSpeed">속도 (%)</label><input type="range" id="sSpeed" min="10" max="200" value="50"><output id="oSpeed">50</output></div>
-        <div class="slider-row"><label for="sSize">방울 크기</label><input type="range" id="sSize" min="20" max="300" value="135"><output id="oSize">135</output></div>
-        <div class="slider-row"><label for="sVisc">점도</label><input type="range" id="sVisc" min="1" max="100" value="12"><output id="oVisc">12</output></div>
-        <div class="slider-row"><label for="sGloss">광택</label><input type="range" id="sGloss" min="0" max="100" value="80"><output id="oGloss">80</output></div>
-        <div class="slider-row"><label for="sOpacity">투명도</label><input type="range" id="sOpacity" min="0" max="100" value="58"><output id="oOpacity">58</output></div>
-        <div class="slider-row"><label for="sIrr">불규칙성</label><input type="range" id="sIrr" min="0" max="100" value="28"><output id="oIrr">28</output></div>
-        <div class="slider-row"><label for="sLife">수명 (초)</label><input type="range" id="sLife" min="3" max="30" value="14"><output id="oLife">14</output></div>
-        <div class="slider-row" id="oilRow"><label for="sOil">기름 비율</label><input type="range" id="sOil" min="0" max="100" value="40"><output id="oOil">40</output></div>
-      </div>
-    </div>
-
-    <div class="group">
-      <h2>색상</h2>
-      <div class="colors">
-        <div class="color-item"><input type="color" id="cWater" value="#ffffff"><label for="cWater">물</label></div>
-        <div class="color-item"><input type="color" id="cOil" value="#ff2e2e"><label for="cOil">기름</label></div>
-        <div class="color-item"><input type="color" id="cBg" value="#000000"><label for="cBg">배경</label></div>
-      </div>
-    </div>
-
-    <div class="group">
-      <h2>프리셋</h2>
-      <div class="btn-row">
-        <button class="preset" id="presetDrop">물방울</button>
-        <button class="preset" id="presetLava">라바램프</button>
-        <button class="preset" id="presetMercury">수은</button>
-      </div>
-    </div>
-
-    <div class="group">
-      <h2>제어</h2>
-      <div class="btn-row">
-        <button id="clearBtn" class="warn">비우기</button>
-        <button id="pauseBtn">멈춤</button>
-      </div>
-    </div>
-
-  </aside>
+<div class="frames">
+  <iframe id="frameFluid" title="액체 메타볼 시뮬레이션"></iframe>
+  <iframe id="frameCrystal" class="hidden" title="금속 결정 구조 시뮬레이션"></iframe>
 </div>
 
 <script>
-(() => {
-"use strict";
+const DOC_FLUID = "<!DOCTYPE html>\n<html lang=\"ko\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>CMF 시뮬레이션 01 — 검은 유리판 위의 물과 기름<\/title>\n<style>\n  :root{\n    --bg:#0b0e14; --panel:#141a26; --panel2:#1a2233; --line:#26304a;\n    --text:#dfe6f2; --dim:#8b96ad; --accent:#4cc3ff; --accent2:#ffb054;\n    --radius:16px;\n  }\n  *{box-sizing:border-box; margin:0; padding:0;}\n  html,body{height:100%;}\n  body{\n    background:radial-gradient(1200px 700px at 20% -10%, #121a2b 0%, var(--bg) 55%);\n    color:var(--text);\n    font-family:\"Pretendard\",\"Apple SD Gothic Neo\",\"Noto Sans KR\",\"Segoe UI\",system-ui,sans-serif;\n    display:flex; flex-direction:column; align-items:center;\n    padding:14px 18px 40px;\n    -webkit-font-smoothing:antialiased;\n  }\n\n  .series{\n    width:100%; max-width:1180px; display:flex; align-items:center; gap:10px;\n    margin-bottom:12px; flex-wrap:wrap;\n  }\n  .series .brand{\n    font-size:10.5px; font-weight:800; letter-spacing:.22em; color:var(--accent);\n    border:1px solid rgba(76,195,255,.35); border-radius:6px; padding:4px 8px;\n  }\n  .series a{\n    font-size:12px; font-weight:600; color:var(--dim); text-decoration:none;\n    padding:5px 12px; border-radius:999px; border:1px solid transparent;\n    transition:color .15s, border-color .15s;\n  }\n  .series a:hover{color:var(--text); border-color:var(--line);}\n  .series a.on{color:var(--text); background:rgba(76,195,255,.1); border-color:rgba(76,195,255,.3);}\n\n  header{width:100%; max-width:1180px; margin-bottom:14px; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;}\n  header h1{font-size:19px; font-weight:700; letter-spacing:-.3px;}\n  header h1 em{font-style:normal; color:var(--accent);}\n  header p{font-size:12.5px; color:var(--dim);}\n\n  .app{\n    width:100%; max-width:1180px;\n    display:grid; grid-template-columns:1fr 316px; gap:16px;\n    align-items:start;\n  }\n  @media (max-width:940px){ .app{grid-template-columns:1fr;} }\n\n  .stage{\n    position:relative; width:100%; aspect-ratio:16/10;\n    border-radius:var(--radius); overflow:hidden; background:#000;\n    box-shadow:0 18px 50px -18px rgba(0,0,0,.7), inset 0 0 0 1px var(--line);\n  }\n  .stage canvas{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair;}\n  .hint{\n    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;\n    pointer-events:none; transition:opacity .8s ease;\n    font-size:14.5px; color:rgba(255,255,255,.9); text-shadow:0 2px 12px rgba(0,0,0,.5);\n    text-align:center;\n  }\n  .hint span{\n    padding:10px 18px; border-radius:999px; line-height:1.5;\n    background:rgba(10,14,22,.55); backdrop-filter:blur(4px);\n    border:1px solid rgba(255,255,255,.14);\n    animation:breath 2.6s ease-in-out infinite;\n  }\n  .hint.hide{opacity:0;}\n  @keyframes breath{0%,100%{transform:scale(1); opacity:.85} 50%{transform:scale(1.035); opacity:1}}\n  @media (prefers-reduced-motion:reduce){ .hint span{animation:none;} }\n\n  .hud{\n    position:absolute; left:12px; top:12px; display:flex; flex-direction:column; gap:6px;\n    pointer-events:none; z-index:2;\n  }\n  .hud .status{\n    font-size:12.5px; font-weight:600; color:#fff;\n    background:rgba(10,14,22,.55); border:1px solid rgba(255,255,255,.12);\n    border-radius:8px; padding:6px 10px; backdrop-filter:blur(3px);\n    max-width:400px;\n  }\n  .hud .status b{color:var(--accent2);}\n  .hud .status b.wa{color:#8fd4ff;}\n  .hud .status b.oi{color:#ffc35c;}\n  .cam-tip{\n    position:absolute; right:12px; bottom:10px; font-size:10.5px;\n    color:rgba(255,255,255,.55); pointer-events:none; text-align:right; line-height:1.6;\n    text-shadow:0 1px 4px rgba(0,0,0,.8);\n  }\n\n  .panel{\n    background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);\n    border:1px solid var(--line); border-radius:var(--radius);\n    padding:16px 16px 18px; display:flex; flex-direction:column; gap:14px;\n  }\n  .group h2{\n    font-size:11px; font-weight:700; letter-spacing:.12em; color:var(--dim);\n    text-transform:uppercase; margin-bottom:9px;\n  }\n  .seg{display:flex; background:rgba(0,0,0,.28); border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px;}\n  .seg button{\n    flex:1; min-width:0; padding:8px 2px; font-size:12px; font-weight:600;\n    color:var(--dim); background:transparent; border:none; border-radius:7px;\n    cursor:pointer; transition:background .15s,color .15s; font-family:inherit;\n  }\n  .seg button.on{color:#fff; font-weight:700;}\n  #modeWater.on{background:linear-gradient(135deg,#54b4ff,#1e88ff);}\n  #modeOil.on{background:linear-gradient(135deg,#ffc44d,#e08a00); color:#3a2400;}\n  #modeMix.on{background:linear-gradient(135deg,#54b4ff 0%,#54b4ff 48%,#ffb03a 52%,#ffb03a 100%); text-shadow:0 1px 2px rgba(0,0,0,.35);}\n  .seg button:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}\n  .seg button small{display:block; font-size:9.5px; font-weight:600; opacity:.75; letter-spacing:.05em;}\n\n  .matcard{\n    background:rgba(255,255,255,.03); border:1px solid var(--line);\n    border-radius:12px; padding:12px; margin-top:9px;\n  }\n  .matcard .head{display:flex; gap:12px; align-items:center; margin-bottom:8px;}\n  .matcard .swatch{\n    flex:0 0 auto; width:40px; height:40px; border-radius:50%;\n    border:1px solid rgba(255,255,255,.2);\n  }\n  .matcard .t{font-size:13px; font-weight:700;}\n  .matcard .t em{font-style:normal; color:var(--accent); font-weight:700;}\n  .matcard .sub{font-size:11px; color:var(--dim); margin-top:2px; font-variant-numeric:tabular-nums;}\n  .matcard .sec{margin-top:8px;}\n  .matcard .sec .lbl{\n    font-size:10px; font-weight:800; letter-spacing:.1em; color:var(--accent);\n    margin-bottom:3px;\n  }\n  .matcard .sec p{font-size:11.5px; line-height:1.65; color:#c4cddc;}\n  .matcard .sec p b{color:var(--accent2);}\n  .legend{\n    margin-top:9px; padding-top:8px; border-top:1px dashed var(--line);\n    font-size:10.5px; line-height:1.8; color:var(--dim);\n  }\n\n  .sliders{display:flex; flex-direction:column; gap:9px;}\n  .slider-row{display:grid; grid-template-columns:88px 1fr 40px; align-items:center; gap:10px;}\n  .slider-row label{font-size:12.5px; color:var(--text);}\n  .slider-row output{\n    font-size:11.5px; font-variant-numeric:tabular-nums; text-align:right;\n    color:var(--accent); background:rgba(76,195,255,.08);\n    border:1px solid rgba(76,195,255,.18); border-radius:6px; padding:2px 5px;\n  }\n  .slider-row.dimmed{opacity:.4; pointer-events:none;}\n  input[type=range]{\n    -webkit-appearance:none; appearance:none; width:100%; height:4px;\n    background:#2a3450; border-radius:99px; outline:none; cursor:pointer;\n  }\n  input[type=range]::-webkit-slider-thumb{\n    -webkit-appearance:none; width:15px; height:15px; border-radius:50%;\n    background:var(--accent); border:2px solid #0b1220;\n    box-shadow:0 0 0 2px rgba(76,195,255,.35); transition:transform .12s;\n  }\n  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15);}\n  input[type=range]::-moz-range-thumb{\n    width:13px; height:13px; border-radius:50%; background:var(--accent);\n    border:2px solid #0b1220; box-shadow:0 0 0 2px rgba(76,195,255,.35);\n  }\n  input[type=range]:focus-visible{box-shadow:0 0 0 3px rgba(76,195,255,.4); border-radius:99px;}\n\n  .btn-row{display:flex; gap:8px; flex-wrap:wrap;}\n  .btn-row > button{\n    flex:1; min-width:84px; padding:9px 10px; font-size:12.5px; font-weight:600;\n    font-family:inherit; color:var(--text); letter-spacing:-.2px;\n    background:rgba(255,255,255,.05); border:1px solid var(--line);\n    border-radius:10px; cursor:pointer;\n    transition:background .15s, transform .1s, border-color .15s;\n  }\n  .btn-row > button:hover{background:rgba(255,255,255,.1); border-color:#3a4870;}\n  .btn-row > button:active{transform:scale(.97);}\n  .btn-row > button:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}\n  button.warn:hover{border-color:#a33 !important; background:rgba(200,60,60,.15) !important;}\n  button#pauseBtn.paused{border-color:var(--accent2); color:var(--accent2);}\n<\/style>\n<\/head>\n<body>\n\n<header>\n  <h1>검은 유리판 위의 물과 기름 <em>· 실측 물성 반영<\/em><\/h1>\n  <p>표면장력·점도·계면장력의 실제 값이 방울의 모양과 움직임을 결정합니다.<\/p>\n<\/header>\n\n<div class=\"app\">\n\n  <div class=\"stage\" id=\"stage\">\n    <canvas id=\"cv\"><\/canvas>\n    <div class=\"hud\">\n      <div class=\"status\" id=\"status\"><\/div>\n    <\/div>\n    <div class=\"cam-tip\">발수 코팅된 검은 유리판 · 위에서 내려다본 모습<\/div>\n    <div class=\"hint\" id=\"hint\"><span>유리판을 터치해 방울을 떨어뜨려 보세요.<br>물은 빠르게 뭉치고, 기름은 느리게 퍼집니다<\/span><\/div>\n  <\/div>\n\n  <aside class=\"panel\">\n\n    <div class=\"group\">\n      <h2>떨어뜨릴 액체<\/h2>\n      <div class=\"seg\" role=\"group\" aria-label=\"떨어뜨릴 액체 선택\">\n        <button id=\"modeWater\" class=\"on\">물<small>H₂O<\/small><\/button>\n        <button id=\"modeOil\">기름<small>OIL<\/small><\/button>\n        <button id=\"modeMix\">혼합<small>MIX<\/small><\/button>\n      <\/div>\n      <div class=\"matcard\">\n        <div class=\"head\">\n          <div class=\"swatch\" id=\"swatch\"><\/div>\n          <div>\n            <div class=\"t\" id=\"matTitle\"><\/div>\n            <div class=\"sub\" id=\"matSub\"><\/div>\n          <\/div>\n        <\/div>\n        <div class=\"sec\">\n          <div class=\"lbl\">물성은 어떤가<\/div>\n          <p id=\"descProp\"><\/p>\n        <\/div>\n        <div class=\"sec\">\n          <div class=\"lbl\">그래서 어떻게 보이나<\/div>\n          <p id=\"descLook\"><\/p>\n        <\/div>\n        <div class=\"legend\" id=\"legend\"><\/div>\n      <\/div>\n    <\/div>\n\n    <div class=\"group\">\n      <h2>시뮬레이션<\/h2>\n      <div class=\"sliders\">\n        <div class=\"slider-row\"><label for=\"sSize\">방울 크기<\/label><input type=\"range\" id=\"sSize\" min=\"20\" max=\"300\" value=\"135\"><output id=\"oSize\">135<\/output><\/div>\n        <div class=\"slider-row\"><label for=\"sLife\">수명 (초)<\/label><input type=\"range\" id=\"sLife\" min=\"3\" max=\"30\" value=\"14\"><output id=\"oLife\">14<\/output><\/div>\n        <div class=\"slider-row\" id=\"oilRow\"><label for=\"sOil\">기름 비율<\/label><input type=\"range\" id=\"sOil\" min=\"0\" max=\"100\" value=\"40\"><output id=\"oOil\">40<\/output><\/div>\n      <\/div>\n    <\/div>\n\n    <div class=\"group\">\n      <h2>제어<\/h2>\n      <div class=\"btn-row\">\n        <button id=\"clearBtn\" class=\"warn\">비우기<\/button>\n        <button id=\"pauseBtn\">멈춤<\/button>\n      <\/div>\n    <\/div>\n\n  <\/aside>\n<\/div>\n\n<script>\n(() => {\n\"use strict\";\n\n/* ============ 액체 물성 (실측값 기반, 20°C) ============ */\nconst LIQ = {\n  water: {\n    name:'물', formula:'H₂O (극성 분자)',\n    tension:72,       // 표면장력 mN/m\n    visc:1.0,         // 점도 mPa·s\n    density:1.00,     // g/cm³\n    damp:1.0,         // 점도 → 지수 감쇠 계수\n    cohere:1500,      // 표면장력 → 같은 상 응집력\n    spread:1.0,       // 낮은 습윤성 → 동그랗게 맺힘\n    wander:34,        // 낮은 점도 → 활발한 미세 운동\n    vmax:850,\n    lifeMul:1.0,      // 증발함\n    tint:[186,214,240], alphaMul:0.8, shin:150, specI:1.25,\n    prop:'표면장력 <b>72 mN/m<\/b> — 액체 중 가장 강한 편이라 스스로 표면적을 줄여 <b>동그란 방울<\/b>로 뭉칩니다. 점도는 <b>1.0 mPa·s<\/b>로 매우 묽고, 밀도 1.00 g/cm³.',\n    look:'발수 유리 위에서 <b>작고 볼록한 구슬<\/b>처럼 맺히고, 빠릿하게 움직이다가 다른 물방울을 만나면 <b>즉시 합쳐집니다<\/b>(표면장력이 표면적 최소화). 시간이 지나면 서서히 증발해 사라집니다.'\n  },\n  oil: {\n    name:'기름', formula:'트리글리세리드 (무극성)',\n    tension:32,\n    visc:81,\n    density:0.92,\n    damp:6.0,\n    cohere:620,\n    spread:1.3,\n    wander:6,\n    vmax:280,\n    lifeMul:2.4,      // 거의 증발하지 않음\n    tint:[222,164,44], alphaMul:1.3, shin:70, specI:0.85,\n    prop:'표면장력 <b>32 mN/m<\/b>로 물의 절반도 안 돼 잘 뭉치지 못하고 <b>넓고 납작하게<\/b> 퍼집니다. 점도는 <b>~80 mPa·s<\/b>, 물의 <b>80배<\/b>. 밀도 0.92 g/cm³로 물보다 가볍습니다.',\n    look:'유리 위에서 <b>넓게 퍼진 얇은 막<\/b>처럼 보이고, 꿀처럼 <b>느릿느릿<\/b> 흐릅니다. 물을 만나면 계면장력에 밀려 튕겨나고, 증발하지 않아 물보다 훨씬 오래 남습니다.'\n  }\n};\n/* 물-기름 계면장력 ≈ 50 mN/m + 극성/무극성 차이 → 섞이지 않음 */\nconst INTERFACE = { repel:5200, restitution:0.55 };\n\nconst MODE_INFO = {\n  water: LIQ.water,\n  oil: LIQ.oil,\n  mix: {\n    name:'물 + 기름', formula:'섞이지 않는 두 액체',\n    sub:'계면장력 ~50 mN/m',\n    prop:'물은 <b>극성<\/b> 분자, 기름은 <b>무극성<\/b> 분자입니다. 서로 끌어당기지 못해 경계면에 <b>계면장력 약 50 mN/m<\/b>가 생기고, 이 에너지 장벽 때문에 절대 섞이지 않습니다.',\n    look:'기름 방울이 물 위에 떨어지면 <b>탄성 있게 튕겨나고<\/b>, 물속에 갇힌 기름은 경계면을 뚫고 <b>밖으로 짜내듯 배출<\/b>됩니다. 두 액체의 경계에는 어두운 계면선이 나타납니다.'\n  }\n};\n\nlet spawnMode = 'water';\n\n/* ============ DOM ============ */\nconst $ = id => document.getElementById(id);\nconst cv = $('cv'), ctx = cv.getContext('2d');\nconst stage = $('stage'), hint = $('hint');\nconst statusEl = $('status');\n\nconst P = { size:135, life:14, oilRatio:40 };\nconst sliders = { size:$('sSize'), life:$('sLife'), oil:$('sOil') };\nconst outputs = { size:$('oSize'), life:$('oLife'), oil:$('oOil') };\nfor (const k in sliders){\n  sliders[k].addEventListener('input', () => {\n    const v = +sliders[k].value;\n    outputs[k].textContent = v;\n    if (k==='oil') P.oilRatio = v; else P[k] = v;\n  });\n}\nconst oilRow = $('oilRow');\n\n/* ============ 캔버스 / 스칼라 필드 ============ */\nconst FS = 3;\nlet W=0, H=0, fw=0, fh=0;\nlet fieldW, fieldO, tmpF, img, off, offCtx, bgBuf;\n\nfunction resize(){\n  const r = stage.getBoundingClientRect();\n  const dpr = Math.min(window.devicePixelRatio||1, 1.5);\n  W = Math.max(2, Math.round(r.width*dpr));\n  H = Math.max(2, Math.round(r.height*dpr));\n  cv.width=W; cv.height=H;\n  fw = Math.max(2, Math.ceil(W/FS));\n  fh = Math.max(2, Math.ceil(H/FS));\n  fieldW = new Float32Array(fw*fh);\n  fieldO = new Float32Array(fw*fh);\n  tmpF = new Float32Array(fw*fh);\n  off = document.createElement('canvas');\n  off.width=fw; off.height=fh;\n  offCtx = off.getContext('2d');\n  img = offCtx.createImageData(fw, fh);\n  bgBuf = new Float32Array(fw*fh*3);\n  buildBg();\n}\nnew ResizeObserver(resize).observe(stage);\nresize();\n\n/* 배경: 검은 유리판 — 대각선 광원 반사 줄무늬 + 비네트 (굴절로 왜곡되어 보임) */\nfunction buildBg(){\n  if (!bgBuf) return;\n  const cx=fw/2, cy=fh/2, maxD=Math.hypot(cx,cy);\n  // 유리 반사 줄무늬 축 (좌상단 광원)\n  const ang = -0.6, ca=Math.cos(ang), sa=Math.sin(ang);\n  for (let y=0; y<fh; y++){\n    for (let x=0; x<fw; x++){\n      const d = Math.hypot(x-cx, y-cy)/maxD;\n      let v = 9 * (1.05 - d*d*0.55);          // 기본 어두운 유리 + 비네트\n      // 메인 반사 스트릭\n      const u1 = (x-fw*0.32)*ca + (y-fh*0.28)*sa;\n      v += 44 * Math.exp(-(u1*u1)/(2*Math.pow(fw*0.055,2)));\n      // 보조 스트릭 (약함)\n      const u2 = (x-fw*0.7)*ca + (y-fh*0.62)*sa;\n      v += 16 * Math.exp(-(u2*u2)/(2*Math.pow(fw*0.09,2)));\n      const i=(y*fw+x)*3;\n      bgBuf[i]   = v*0.92;\n      bgBuf[i+1] = v*0.99;\n      bgBuf[i+2] = v*1.12;                    // 유리 특유의 푸른 기\n    }\n  }\n}\n\n/* ============ 입자 ============ */\nconst MAX_P = 200;\nconst particles = [];\n\nfunction spawnParticle(x, y){\n  if (particles.length >= MAX_P) particles.shift();\n  let type;\n  if (spawnMode==='water') type=0;\n  else if (spawnMode==='oil') type=1;\n  else type = Math.random()*100 < P.oilRatio ? 1 : 0;\n  const L = type? LIQ.oil : LIQ.water;\n  const r = P.size * (0.75 + Math.random()*0.5);\n  const v0 = type? 45 : 170;                   // 점도 → 초기 운동성\n  particles.push({\n    x, y,\n    vx:(Math.random()-0.5)*v0*2, vy:(Math.random()-0.5)*v0*2,\n    r, type,\n    life:P.life*L.lifeMul, maxLife:P.life*L.lifeMul, age:0,\n    phase:Math.random()*Math.PI*2\n  });\n  noteSpawn(type);\n}\n\n/* ============ 포인터 ============ */\nconst pointer = {x:-9999, y:-9999, inside:false, down:false};\nlet lastSpawn=0, lastSpawnPos=null;\nfunction toCanvas(e){\n  const r=cv.getBoundingClientRect();\n  return [(e.clientX-r.left)/r.width*W, (e.clientY-r.top)/r.height*H];\n}\ncv.addEventListener('pointerdown', e => {\n  cv.setPointerCapture(e.pointerId);\n  const [x,y]=toCanvas(e);\n  pointer.x=x; pointer.y=y; pointer.inside=true; pointer.down=true;\n  hint.classList.add('hide');\n  spawnParticle(x,y);\n  lastSpawn=performance.now(); lastSpawnPos=[x,y];\n});\ncv.addEventListener('pointermove', e => {\n  const [x,y]=toCanvas(e);\n  pointer.x=x; pointer.y=y; pointer.inside=true;\n  if (pointer.down){\n    const now=performance.now();\n    const dist=lastSpawnPos? Math.hypot(x-lastSpawnPos[0],y-lastSpawnPos[1]) : 1e9;\n    if (now-lastSpawn>80 || dist>P.size*0.9){\n      spawnParticle(x,y);\n      lastSpawn=now; lastSpawnPos=[x,y];\n    }\n  }\n});\nconst release=()=>{ pointer.down=false; };\ncv.addEventListener('pointerup', release);\ncv.addEventListener('pointercancel', release);\ncv.addEventListener('pointerleave', ()=>{ pointer.inside=false; pointer.down=false; });\n\n/* ============ 이벤트 상태 ============ */\nlet evSpawn=0, evSpawnType=0, evBounce=0, evMerge=0, evEject=0;\nfunction noteSpawn(t){ evSpawn=2.2; evSpawnType=t; }\n\n/* ============ 물리 (수평 유리판 위 · 중력 없음) ============ */\nfunction physics(dt, time){\n  for (let i=particles.length-1; i>=0; i--){\n    const p=particles[i];\n    const L = p.type? LIQ.oil : LIQ.water;\n    p.age+=dt; p.life-=dt;\n    if (p.life<=0){ particles.splice(i,1); continue; }\n\n    // 점도 → 지수 감쇠 (물 1 mPa·s vs 기름 80 mPa·s)\n    const damp = Math.exp(-L.damp*dt);\n    p.vx*=damp; p.vy*=damp;\n\n    // 미세 요동 (낮은 점도일수록 활발)\n    p.vx += Math.sin(time*1.4+p.phase*2.3)*L.wander*dt*3;\n    p.vy += Math.cos(time*1.1+p.phase*1.7)*L.wander*dt*3;\n\n    // 포인터 회피 (호버)\n    if (pointer.inside && !pointer.down){\n      const dx=p.x-pointer.x, dy=p.y-pointer.y;\n      const d=Math.hypot(dx,dy), R=120+p.r*0.5;\n      if (d<R && d>0.01){\n        const f=(1-d/R)*1600/(1+L.visc*0.02);\n        p.vx+=dx/d*f*dt; p.vy+=dy/d*f*dt;\n      }\n    }\n  }\n\n  /* 쌍 상호작용 */\n  const n=particles.length;\n  for (let i=0;i<n;i++){\n    const a=particles[i];\n    for (let j=i+1;j<n;j++){\n      const b=particles[j];\n      const dx=b.x-a.x, dy=b.y-a.y;\n      const d2=dx*dx+dy*dy;\n      const same = a.type===b.type;\n      const rsum = a.r+b.r;\n      const range = rsum*(same?1.35:1.28);\n      if (d2>range*range || d2<1e-4) continue;\n      const d=Math.sqrt(d2);\n      const ux=dx/d, uy=dy/d;\n\n      if (same){\n        const L = a.type? LIQ.oil : LIQ.water;\n        const core = rsum*0.6;\n        if (d < core){\n          // 근접 반발 (부피 보존)\n          const f=(1-d/core)*(1-d/core)*1500;\n          a.vx-=ux*f*dt; a.vy-=uy*f*dt;\n          b.vx+=ux*f*dt; b.vy+=uy*f*dt;\n          if (d < rsum*0.4) evMerge=1.6;\n        } else {\n          // 표면장력 → 응집 (물이 기름의 2.4배)\n          const c = L.cohere*dt;\n          a.vx+=ux*c; a.vy+=uy*c;\n          b.vx-=ux*c; b.vy-=uy*c;\n        }\n      } else {\n        // 계면: 강한 반발\n        const overlap = 1-d/range;\n        const f = overlap*overlap*INTERFACE.repel;\n        a.vx-=ux*f*dt; a.vy-=uy*f*dt;\n        b.vx+=ux*f*dt; b.vy+=uy*f*dt;\n        // 탄성 튕김: 접근 속도를 반사 (질량 = 밀도×부피 비례)\n        if (d < rsum*0.8){\n          const vn=(b.vx-a.vx)*ux+(b.vy-a.vy)*uy;\n          if (vn < -60){\n            const ma=(a.type?LIQ.oil.density:LIQ.water.density)*a.r*a.r;\n            const mb=(b.type?LIQ.oil.density:LIQ.water.density)*b.r*b.r;\n            const J=-(1+INTERFACE.restitution)*vn/(1/ma+1/mb);\n            a.vx-=ux*J/ma; a.vy-=uy*J/ma;\n            b.vx+=ux*J/mb; b.vy+=uy*J/mb;\n            evBounce=2.2;\n          }\n        }\n      }\n    }\n  }\n\n  /* 비혼화 배출: 반대 상(相)의 필드 속에 갇히면 경계 쪽으로 짜냄 */\n  if (fw>4){\n    for (const p of particles){\n      const opp = p.type===0? fieldO : fieldW;\n      let cx=(p.x/FS)|0, cy=(p.y/FS)|0;\n      if (cx<2)cx=2; else if (cx>fw-3)cx=fw-3;\n      if (cy<2)cy=2; else if (cy>fh-3)cy=fh-3;\n      const idx=cy*fw+cx;\n      const val=opp[idx];\n      if (val<0.18) continue;\n      let gx=opp[idx+2]-opp[idx-2];\n      let gy=opp[idx+2*fw]-opp[idx-2*fw];\n      let gm=Math.hypot(gx,gy);\n      if (gm<0.015){\n        const a=p.phase+p.age*3;\n        gx=-Math.cos(a); gy=-Math.sin(a); gm=1;\n      }\n      const depth=Math.min(1.6,val);\n      const F=5200*depth;\n      p.vx-=gx/gm*F*dt; p.vy-=gy/gm*F*dt;\n      p.vx*=Math.exp(-1.6*dt*depth);\n      p.vy*=Math.exp(-1.6*dt*depth);\n      evEject=1.6;\n    }\n  }\n\n  /* 이동 + 벽 */\n  for (const p of particles){\n    const L = p.type? LIQ.oil : LIQ.water;\n    const sp=Math.hypot(p.vx,p.vy);\n    if (sp>L.vmax){ p.vx=p.vx/sp*L.vmax; p.vy=p.vy/sp*L.vmax; }\n    p.x+=p.vx*dt; p.y+=p.vy*dt;\n    const m=p.r*0.42;\n    if (p.x<m){ p.x=m; p.vx=Math.abs(p.vx)*0.5; }\n    if (p.x>W-m){ p.x=W-m; p.vx=-Math.abs(p.vx)*0.5; }\n    if (p.y<m){ p.y=m; p.vy=Math.abs(p.vy)*0.5; }\n    if (p.y>H-m){ p.y=H-m; p.vy=-Math.abs(p.vy)*0.5; }\n  }\n\n  evSpawn=Math.max(0,evSpawn-dt);\n  evBounce=Math.max(0,evBounce-dt);\n  evMerge=Math.max(0,evMerge-dt);\n  evEject=Math.max(0,evEject-dt);\n}\n\n/* ============ 필드 생성 & 블러 ============ */\nfunction splat(time){\n  fieldW.fill(0); fieldO.fill(0);\n  for (const p of particles){\n    const L = p.type? LIQ.oil : LIQ.water;\n    const lifeFrac=p.life/p.maxLife;\n    const grow=Math.min(1, p.age/0.3);\n    const fade=Math.min(1, lifeFrac*3);\n    // 표면장력 낮은 기름은 넓게 퍼지고(spread), 물은 탱탱하게 출렁임\n    const wobAmp = p.type? 0.06 : 0.16;\n    const wob = 1 + wobAmp*Math.sin(time*(p.type?1.4:3.2)+p.phase);\n    const R = Math.max(3, p.r*L.spread*grow*fade*wob)/FS;\n    const cx=p.x/FS, cy=p.y/FS;\n    const field = p.type===0? fieldW : fieldO;\n    const R2=R*R;\n    const x0=Math.max(0,Math.floor(cx-R)), x1=Math.min(fw-1,Math.ceil(cx+R));\n    const y0=Math.max(0,Math.floor(cy-R)), y1=Math.min(fh-1,Math.ceil(cy+R));\n    for (let y=y0;y<=y1;y++){\n      const dy=y-cy, dy2=dy*dy, row=y*fw;\n      for (let x=x0;x<=x1;x++){\n        const dx=x-cx;\n        const q=(dx*dx+dy2)/R2;\n        if (q<1){\n          const t=1-q;\n          field[row+x]+=t*t*1.5;\n        }\n      }\n    }\n  }\n  blur3(fieldW); blur3(fieldO);\n}\n\nfunction blur3(f){\n  for (let y=0;y<fh;y++){\n    const row=y*fw;\n    let prev=f[row];\n    for (let x=1;x<fw-1;x++){\n      const c=f[row+x];\n      tmpF[row+x]=(prev+c+f[row+x+1])/3;\n      prev=c;\n    }\n    tmpF[row]=f[row]; tmpF[row+fw-1]=f[row+fw-1];\n  }\n  for (let x=0;x<fw;x++){\n    let prev=tmpF[x];\n    for (let y=1;y<fh-1;y++){\n      const i=y*fw+x;\n      const c=tmpF[i];\n      f[i]=(prev+c+tmpF[i+fw])/3;\n      prev=c;\n    }\n    f[x]=tmpF[x]; f[(fh-1)*fw+x]=tmpF[(fh-1)*fw+x];\n  }\n}\n\n/* ============ 픽셀 셰이딩 ============ */\nconst smooth=(a,b,v)=>{ const t=Math.min(1,Math.max(0,(v-a)/(b-a))); return t*t*(3-2*t); };\n\nfunction shade(){\n  const d=img.data;\n  const T0=0.30, T1=0.375, HSC=9;\n  let lx=-0.45, ly=-0.62, lz=0.65;\n  const lm=Math.hypot(lx,ly,lz); lx/=lm; ly/=lm; lz/=lm;\n  let hx=lx, hy=ly, hz=lz+1;\n  const hm=Math.hypot(hx,hy,hz); hx/=hm; hy/=hm; hz/=hm;\n\n  const refrK=7;\n  const WA=LIQ.water, OI=LIQ.oil;\n  const sdx=3, sdy=5;\n\n  for (let y=0;y<fh;y++){\n    const row=y*fw;\n    const yU=y>0?row-fw:row, yD=y<fh-1?row+fw:row;\n    for (let x=0;x<fw;x++){\n      const i=row+x, o4=i*4, o3=i*3;\n      const vW=fieldW[i], vO=fieldO[i];\n      const v=vW+vO;\n\n      if (v<T0){\n        let br=bgBuf[o3], bgc=bgBuf[o3+1], bb=bgBuf[o3+2];\n        const sx0=x-sdx<0?0:x-sdx, sy0=y-sdy<0?0:y-sdy;\n        const si=sy0*fw+sx0;\n        const vs=fieldW[si]+fieldO[si];\n        if (vs>T0){\n          const sk=1-0.35*smooth(T0,T0+0.35,vs);   // 유리 위 그림자\n          br*=sk; bgc*=sk; bb*=sk;\n        }\n        d[o4]=br; d[o4+1]=bgc; d[o4+2]=bb; d[o4+3]=255;\n        continue;\n      }\n\n      const xl=x>0?i-1:i, xr=x<fw-1?i+1:i;\n      const gx=(fieldW[xr]+fieldO[xr])-(fieldW[xl]+fieldO[xl]);\n      const gy=(fieldW[x+yD]+fieldO[x+yD])-(fieldW[x+yU]+fieldO[x+yU]);\n      let nx=-gx*HSC, ny=-gy*HSC, nz=1;\n      const nm=Math.hypot(nx,ny,nz); nx/=nm; ny/=nm; nz/=nm;\n\n      let sx=x+(nx*refrK|0), sy=y+(ny*refrK|0);\n      if (sx<0)sx=0; else if (sx>=fw)sx=fw-1;\n      if (sy<0)sy=0; else if (sy>=fh)sy=fh-1;\n      const b3=(sy*fw+sx)*3;\n      const bgR=bgBuf[b3], bgG=bgBuf[b3+1], bgB=bgBuf[b3+2];\n\n      const isOil=vO>vW;\n      const L = isOil? OI : WA;\n\n      const ndl=Math.max(0,nx*lx+ny*ly+nz*lz);\n      const shadeMul=0.62+0.5*ndl;\n      const ndh=Math.max(0,nx*hx+ny*hy+nz*hz);\n      let spec=Math.pow(ndh,L.shin)*L.specI;\n      spec+=Math.pow(ndh,7)*0.1;\n      const specC=spec*255;\n      const fres=Math.pow(1-nz,1.25);\n\n      const edge=smooth(T0,T1,v);\n      let a=0.5*(0.42+0.95*fres)*edge*L.alphaMul;\n      if (a>0.97)a=0.97;\n\n      const LR=L.tint[0], LG=L.tint[1], LB=L.tint[2];\n      let R=bgR*(1-a)+LR*shadeMul*a+specC;\n      let Gc=bgG*(1-a)+LG*shadeMul*a+specC;\n      let B=bgB*(1-a)+LB*shadeMul*a+specC;\n\n      // 외곽 컨투어\n      const contour=edge*(1-edge)*4;\n      if (contour>0.02){\n        const ck=1-contour*0.52;\n        R*=ck; Gc*=ck; B*=ck;\n      }\n      // 물-기름 계면선\n      const boundary=Math.min(vW,vO);\n      if (boundary>0.12){\n        const bk=1-Math.min(0.45,(boundary-0.12)*1.8);\n        R*=bk; Gc*=bk; B*=bk;\n      }\n\n      d[o4]=R>255?255:R;\n      d[o4+1]=Gc>255?255:Gc;\n      d[o4+2]=B>255?255:B;\n      d[o4+3]=255;\n    }\n  }\n  offCtx.putImageData(img,0,0);\n  ctx.imageSmoothingEnabled=true;\n  ctx.drawImage(off,0,0,W,H);\n}\n\n/* ============ 상태 표시 ============ */\nfunction updateHUD(){\n  let msg;\n  if (evBounce>0) msg=`<b>튕겨남!<\/b> 물(극성)과 기름(무극성)은 계면장력 ~50 mN/m 때문에 섞이지 못합니다`;\n  else if (evEject>0) msg=`<b>배출 중<\/b> — 갇힌 액체가 계면을 따라 밖으로 짜내지고 있습니다`;\n  else if (evMerge>0) msg=`<b>병합<\/b> — 표면장력이 두 방울의 표면적을 최소화하며 하나로 합칩니다`;\n  else if (evSpawn>0){\n    msg = evSpawnType===0\n      ? `<b class=\"wa\">물방울<\/b> — 표면장력 72 mN/m가 방울을 동그랗게 뭉칩니다 (점도 1 mPa·s)`\n      : `<b class=\"oi\">기름방울<\/b> — 점도가 물의 80배, 낮은 표면장력으로 넓게 퍼집니다`;\n  }\n  else if (spawnMode==='water') msg=`<b class=\"wa\">물<\/b> — 유리를 터치해 보세요. 빠르게 뭉치고, 만나면 즉시 합쳐집니다`;\n  else if (spawnMode==='oil') msg=`<b class=\"oi\">기름<\/b> — 유리를 터치해 보세요. 느리고 넓게 퍼집니다`;\n  else msg=`<b>혼합<\/b> — 물 위에 기름을 떨어뜨려 튕겨나는 모습을 관찰하세요`;\n  statusEl.innerHTML=msg;\n}\n\n/* ============ 모드 UI ============ */\nconst modeBtns = { water:$('modeWater'), oil:$('modeOil'), mix:$('modeMix') };\nfunction setMode(m){\n  spawnMode=m;\n  for (const k in modeBtns) modeBtns[k].classList.toggle('on', k===m);\n  oilRow.classList.toggle('dimmed', m!=='mix');\n  const info=MODE_INFO[m];\n  $('matTitle').innerHTML = m==='mix'\n    ? `물 + 기름 <em>· 계면<\/em>`\n    : `${info.name} <em>· ${m==='water'?'H₂O':'Oil'}<\/em>`;\n  $('matSub').textContent = m==='mix'\n    ? '계면장력 ~50 mN/m · 극성 vs 무극성'\n    : `표면장력 ${info.tension} mN/m · 점도 ${info.visc} mPa·s · 밀도 ${info.density} g/cm³`;\n  $('descProp').innerHTML = info.prop;\n  $('descLook').innerHTML = info.look;\n  $('legend').innerHTML = m==='mix'\n    ? '어두운 선 = 물·기름 계면 &nbsp;·&nbsp; 밝은 띠 = 유리 반사광'\n    : (m==='water'\n      ? '수명이 다하면 증발 &nbsp;·&nbsp; 밝은 띠 = 유리 반사광의 굴절'\n      : '기름은 증발하지 않아 수명 2.4배 &nbsp;·&nbsp; 밝은 띠 = 유리 반사광');\n  const sw=$('swatch');\n  if (m==='water') sw.style.background='radial-gradient(circle at 35% 30%, #eaf4ff, #7db8e8 55%, #26506e)';\n  else if (m==='oil') sw.style.background='radial-gradient(circle at 35% 30%, #ffe9b0, #dfa42c 55%, #6e4a0e)';\n  else sw.style.background='linear-gradient(135deg, #7db8e8 0%, #7db8e8 48%, #dfa42c 52%, #dfa42c 100%)';\n}\nmodeBtns.water.addEventListener('click', ()=>setMode('water'));\nmodeBtns.oil.addEventListener('click', ()=>setMode('oil'));\nmodeBtns.mix.addEventListener('click', ()=>setMode('mix'));\n\n/* ============ 제어 ============ */\nconst pauseBtn=$('pauseBtn');\nlet paused=false;\npauseBtn.addEventListener('click', ()=>{\n  paused=!paused;\n  pauseBtn.textContent=paused?'재생':'멈춤';\n  pauseBtn.classList.toggle('paused',paused);\n});\nwindow.addEventListener('keydown', e=>{\n  if (e.code==='Space' && document.activeElement.tagName!=='INPUT'){\n    e.preventDefault(); pauseBtn.click();\n  }\n});\n$('clearBtn').addEventListener('click', ()=>{ particles.length=0; });\n\n/* ============ 루프 ============ */\nlet last=performance.now(), simTime=0;\nfunction loop(now){\n  requestAnimationFrame(loop);\n  const dt=Math.min(0.033,(now-last)/1000);\n  last=now;\n  if (!paused){\n    simTime+=dt;\n    physics(dt, simTime);\n  }\n  splat(simTime);\n  shade();\n  updateHUD();\n}\n\n/* 시작 데모: 물 3방울 + 기름 2방울 */\nsetTimeout(()=>{\n  const saved=spawnMode;\n  spawnMode='water';\n  for (let i=0;i<3;i++) spawnParticle(W*(0.28+Math.random()*0.22), H*(0.4+Math.random()*0.3));\n  spawnMode='oil';\n  for (let i=0;i<2;i++) spawnParticle(W*(0.6+Math.random()*0.18), H*(0.3+Math.random()*0.25));\n  spawnMode=saved;\n  evSpawn=0;\n},300);\n\nsetMode('water');\nrequestAnimationFrame(loop);\n\n})();\n<\/script>\n<\/body>\n<\/html>\n";
+const DOC_CRYSTAL = "<!DOCTYPE html>\n<html lang=\"ko\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>CMF 시뮬레이션 02 — 금속 결정 구조와 변형 (3D)<\/title>\n<style>\n  :root{\n    --bg:#0b0e14; --panel:#141a26; --panel2:#1a2233; --line:#26304a;\n    --text:#dfe6f2; --dim:#8b96ad; --accent:#4cc3ff; --accent2:#ffb054;\n    --radius:16px;\n  }\n  *{box-sizing:border-box; margin:0; padding:0;}\n  html,body{height:100%;}\n  body{\n    background:radial-gradient(1200px 700px at 20% -10%, #121a2b 0%, var(--bg) 55%);\n    color:var(--text);\n    font-family:\"Pretendard\",\"Apple SD Gothic Neo\",\"Noto Sans KR\",\"Segoe UI\",system-ui,sans-serif;\n    display:flex; flex-direction:column; align-items:center;\n    padding:14px 18px 40px;\n    -webkit-font-smoothing:antialiased;\n  }\n\n  .series{\n    width:100%; max-width:1180px; display:flex; align-items:center; gap:10px;\n    margin-bottom:12px; flex-wrap:wrap;\n  }\n  .series .brand{\n    font-size:10.5px; font-weight:800; letter-spacing:.22em; color:var(--accent);\n    border:1px solid rgba(76,195,255,.35); border-radius:6px; padding:4px 8px;\n  }\n  .series a{\n    font-size:12px; font-weight:600; color:var(--dim); text-decoration:none;\n    padding:5px 12px; border-radius:999px; border:1px solid transparent;\n    transition:color .15s, border-color .15s;\n  }\n  .series a:hover{color:var(--text); border-color:var(--line);}\n  .series a.on{color:var(--text); background:rgba(76,195,255,.1); border-color:rgba(76,195,255,.3);}\n\n  header{width:100%; max-width:1180px; margin-bottom:14px; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;}\n  header h1{font-size:19px; font-weight:700; letter-spacing:-.3px;}\n  header h1 em{font-style:normal; color:var(--accent);}\n  header p{font-size:12.5px; color:var(--dim);}\n\n  .app{\n    width:100%; max-width:1180px;\n    display:grid; grid-template-columns:1fr 316px; gap:16px;\n    align-items:start;\n  }\n  @media (max-width:940px){ .app{grid-template-columns:1fr;} }\n\n  .stage{\n    position:relative; width:100%; aspect-ratio:16/10;\n    border-radius:var(--radius); overflow:hidden; background:#000;\n    box-shadow:0 18px 50px -18px rgba(0,0,0,.7), inset 0 0 0 1px var(--line);\n  }\n  .stage canvas{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab;}\n  .stage canvas.grabbing{cursor:grabbing;}\n  .hint{\n    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;\n    pointer-events:none; transition:opacity .8s ease;\n    font-size:14.5px; color:rgba(255,255,255,.9); text-shadow:0 2px 12px rgba(0,0,0,.5);\n    text-align:center;\n  }\n  .hint span{\n    padding:10px 18px; border-radius:999px; line-height:1.5;\n    background:rgba(10,14,22,.55); backdrop-filter:blur(4px);\n    border:1px solid rgba(255,255,255,.14);\n    animation:breath 2.6s ease-in-out infinite;\n  }\n  .hint.hide{opacity:0;}\n  @keyframes breath{0%,100%{transform:scale(1); opacity:.85} 50%{transform:scale(1.035); opacity:1}}\n  @media (prefers-reduced-motion:reduce){ .hint span{animation:none;} }\n\n  .hud{\n    position:absolute; left:12px; top:12px; display:flex; flex-direction:column; gap:6px;\n    pointer-events:none; z-index:2;\n  }\n  .hud .status{\n    font-size:12.5px; font-weight:600; color:#fff;\n    background:rgba(10,14,22,.55); border:1px solid rgba(255,255,255,.12);\n    border-radius:8px; padding:6px 10px; backdrop-filter:blur(3px);\n    max-width:400px;\n  }\n  .hud .status b{color:var(--accent2);}\n  .hud .status b.ok{color:#6dff9e;}\n  .hud .status b.no{color:#ff6d6d;}\n  .gauge{\n    width:180px; height:8px; border-radius:99px; overflow:hidden;\n    background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.15);\n  }\n  .gauge i{\n    display:block; height:100%; width:0%;\n    background:linear-gradient(90deg,#4cc3ff,#ffd54c,#ff5252);\n    transition:width .08s linear;\n  }\n  .gauge-label{font-size:10.5px; color:rgba(255,255,255,.7); letter-spacing:.06em;}\n  .cam-tip{\n    position:absolute; right:12px; bottom:10px; font-size:10.5px;\n    color:rgba(255,255,255,.55); pointer-events:none; text-align:right; line-height:1.6;\n    text-shadow:0 1px 4px rgba(0,0,0,.8);\n  }\n\n  .panel{\n    background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);\n    border:1px solid var(--line); border-radius:var(--radius);\n    padding:16px 16px 18px; display:flex; flex-direction:column; gap:14px;\n  }\n  .group h2{\n    font-size:11px; font-weight:700; letter-spacing:.12em; color:var(--dim);\n    text-transform:uppercase; margin-bottom:9px;\n  }\n  .seg{display:flex; background:rgba(0,0,0,.28); border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px;}\n  .seg button{\n    flex:1; min-width:0; padding:8px 2px; font-size:12px; font-weight:600;\n    color:var(--dim); background:transparent; border:none; border-radius:7px;\n    cursor:pointer; transition:background .15s,color .15s; font-family:inherit;\n  }\n  .seg button.on{color:#fff; font-weight:700;}\n  #matAl.on{background:linear-gradient(135deg,#9fb2c8,#5f7288);}\n  #matFe.on{background:linear-gradient(135deg,#6f8399,#3c4a5c);}\n  #matTi.on{background:linear-gradient(135deg,#8a8f9e,#454a58);}\n  #tempLow.on{background:linear-gradient(135deg,#5ab0ff,#2d6fd0);}\n  #tempMid.on{background:linear-gradient(135deg,#8fa0b4,#5a6a80);}\n  #tempHigh.on{background:linear-gradient(135deg,#ff9c54,#e04e2a);}\n  .tempdesc{\n    margin-top:8px; font-size:11.5px; line-height:1.6; color:var(--dim);\n    background:rgba(255,255,255,.03); border:1px solid var(--line);\n    border-radius:10px; padding:8px 10px;\n  }\n  .tempdesc b{color:var(--accent2);}\n  .seg button:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}\n  .seg button small{display:block; font-size:9.5px; font-weight:600; opacity:.75; letter-spacing:.05em;}\n\n  .matcard{\n    background:rgba(255,255,255,.03); border:1px solid var(--line);\n    border-radius:12px; padding:12px; margin-top:9px;\n  }\n  .matcard .head{display:flex; gap:12px; align-items:center; margin-bottom:8px;}\n  .matcard svg{flex:0 0 auto;}\n  .matcard .t{font-size:13px; font-weight:700;}\n  .matcard .t em{font-style:normal; color:var(--accent); font-weight:700;}\n  .matcard .sub{font-size:11px; color:var(--dim); margin-top:2px;}\n  .matcard .sec{margin-top:8px;}\n  .matcard .sec .lbl{\n    font-size:10px; font-weight:800; letter-spacing:.1em; color:var(--accent);\n    margin-bottom:3px;\n  }\n  .matcard .sec p{font-size:11.5px; line-height:1.65; color:#c4cddc;}\n  .matcard .sec p b{color:var(--accent2);}\n  .matcard .sec p .ok{color:#6dff9e; font-weight:700;}\n  .matcard .sec p .no{color:#ff6d6d; font-weight:700;}\n  .legend{\n    margin-top:9px; padding-top:8px; border-top:1px dashed var(--line);\n    font-size:10.5px; line-height:1.8; color:var(--dim);\n  }\n  .legend i{\n    display:inline-block; width:9px; height:9px; border-radius:50%;\n    vertical-align:-1px; margin-right:4px;\n  }\n  .legend .amber{border:2px solid #ffb054;}\n  .legend .dash{border:1.5px dashed rgba(255,255,255,.5);}\n  .legend .wire{width:14px; height:0; border-top:1.5px solid rgba(255,255,255,.55); border-radius:0; vertical-align:2px;}\n\n  .sliders{display:flex; flex-direction:column; gap:9px;}\n  .slider-row{display:grid; grid-template-columns:88px 1fr 40px; align-items:center; gap:10px;}\n  .slider-row label{font-size:12.5px; color:var(--text);}\n  .slider-row output{\n    font-size:11.5px; font-variant-numeric:tabular-nums; text-align:right;\n    color:var(--accent); background:rgba(76,195,255,.08);\n    border:1px solid rgba(76,195,255,.18); border-radius:6px; padding:2px 5px;\n  }\n  input[type=range]{\n    -webkit-appearance:none; appearance:none; width:100%; height:4px;\n    background:#2a3450; border-radius:99px; outline:none; cursor:pointer;\n  }\n  input[type=range]::-webkit-slider-thumb{\n    -webkit-appearance:none; width:15px; height:15px; border-radius:50%;\n    background:var(--accent); border:2px solid #0b1220;\n    box-shadow:0 0 0 2px rgba(76,195,255,.35); transition:transform .12s;\n  }\n  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15);}\n  input[type=range]::-moz-range-thumb{\n    width:13px; height:13px; border-radius:50%; background:var(--accent);\n    border:2px solid #0b1220; box-shadow:0 0 0 2px rgba(76,195,255,.35);\n  }\n  input[type=range]:focus-visible{box-shadow:0 0 0 3px rgba(76,195,255,.4); border-radius:99px;}\n\n  .check-row{display:flex; align-items:center; gap:8px; margin-top:9px;}\n  .check-row label{font-size:12px; color:var(--text); cursor:pointer;}\n  .check-row input{accent-color:var(--accent); width:15px; height:15px; cursor:pointer;}\n\n  .btn-row{display:flex; gap:8px; flex-wrap:wrap;}\n  .btn-row > button{\n    flex:1; min-width:84px; padding:9px 10px; font-size:12.5px; font-weight:600;\n    font-family:inherit; color:var(--text); letter-spacing:-.2px;\n    background:rgba(255,255,255,.05); border:1px solid var(--line);\n    border-radius:10px; cursor:pointer;\n    transition:background .15s, transform .1s, border-color .15s;\n  }\n  .btn-row > button:hover{background:rgba(255,255,255,.1); border-color:#3a4870;}\n  .btn-row > button:active{transform:scale(.97);}\n  .btn-row > button:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}\n  button.warn:hover{border-color:#a33 !important; background:rgba(200,60,60,.15) !important;}\n  button#pauseBtn.paused{border-color:var(--accent2); color:var(--accent2);}\n<\/style>\n<\/head>\n<body>\n\n<header>\n  <h1>금속 결정 구조와 변형 <em>· 3D 단위격자<\/em><\/h1>\n  <p>가운데가 비었는가, 채워졌는가, 맞물렸는가 — 구조의 형태가 변형의 난이도를 결정합니다.<\/p>\n<\/header>\n\n<div class=\"app\">\n\n  <div class=\"stage\" id=\"stage\">\n    <canvas id=\"cv\"><\/canvas>\n    <div class=\"hud\">\n      <div class=\"status\" id=\"status\"><\/div>\n      <div class=\"gauge\"><i id=\"gaugeFill\"><\/i><\/div>\n      <div class=\"gauge-label\">가하는 힘<\/div>\n    <\/div>\n    <div class=\"cam-tip\">원자 드래그 = 주변 덩어리째 당기기 · <b>Shift<\/b>+마우스 이동 = 360° 회전<br>빈 공간 드래그 = 회전 · 휠 = 확대<\/div>\n    <div class=\"hint\" id=\"hint\"><span><b>Shift<\/b>를 누르고 마우스를 움직여 360° 돌려 보세요.<br>원자를 잡으면 주변 원자들이 <b>함께<\/b> 당겨집니다<\/span><\/div>\n  <\/div>\n\n  <aside class=\"panel\">\n\n    <div class=\"group\">\n      <h2>재질 선택<\/h2>\n      <div class=\"seg\" role=\"group\" aria-label=\"재질 선택\">\n        <button id=\"matAl\" class=\"on\">알루미늄<small>FCC<\/small><\/button>\n        <button id=\"matFe\">철<small>BCC<\/small><\/button>\n        <button id=\"matTi\">티타늄<small>HCP<\/small><\/button>\n      <\/div>\n      <div class=\"matcard\">\n        <div class=\"head\">\n          <svg id=\"cellIcon\" width=\"46\" height=\"46\" viewBox=\"0 0 52 52\"><\/svg>\n          <div>\n            <div class=\"t\" id=\"matTitle\"><\/div>\n            <div class=\"sub\" id=\"matSub\"><\/div>\n          <\/div>\n        <\/div>\n        <div class=\"sec\">\n          <div class=\"lbl\">구조는 어떻게 생겼나<\/div>\n          <p id=\"descShape\"><\/p>\n        <\/div>\n        <div class=\"sec\">\n          <div class=\"lbl\">그래서 어떻게 움직이나<\/div>\n          <p id=\"descMove\"><\/p>\n        <\/div>\n        <div class=\"legend\" id=\"legend\"><\/div>\n      <\/div>\n    <\/div>\n\n    <div class=\"group\">\n      <h2>온도<\/h2>\n      <div class=\"seg\" role=\"group\" aria-label=\"온도 선택\">\n        <button id=\"tempLow\">낮음<small>차가움<\/small><\/button>\n        <button id=\"tempMid\" class=\"on\">중간<small>상온<\/small><\/button>\n        <button id=\"tempHigh\">높음<small>뜨거움<\/small><\/button>\n      <\/div>\n      <div class=\"tempdesc\" id=\"tempDesc\"><\/div>\n    <\/div>\n\n    <div class=\"group\">\n      <h2>보기<\/h2>\n      <div class=\"sliders\">\n        <div class=\"slider-row\"><label for=\"sZoom\">확대 (%)<\/label><input type=\"range\" id=\"sZoom\" min=\"60\" max=\"180\" value=\"100\"><output id=\"oZoom\">100<\/output><\/div>\n      <\/div>\n      <div class=\"check-row\">\n        <input type=\"checkbox\" id=\"chkCell\" checked><label for=\"chkCell\">단위격자 윤곽선 표시<\/label>\n      <\/div>\n      <div class=\"check-row\">\n        <input type=\"checkbox\" id=\"chkSlip\"><label for=\"chkSlip\">슬립면(미끄럼면) 표시<\/label>\n      <\/div>\n      <div class=\"check-row\">\n        <input type=\"checkbox\" id=\"chkSpin\"><label for=\"chkSpin\">자동 회전<\/label>\n      <\/div>\n    <\/div>\n\n    <div class=\"group\">\n      <h2>제어<\/h2>\n      <div class=\"btn-row\">\n        <button id=\"resetBtn\" class=\"warn\">원래대로<\/button>\n        <button id=\"pauseBtn\">멈춤<\/button>\n      <\/div>\n    <\/div>\n\n  <\/aside>\n<\/div>\n\n<script>\n(() => {\n\"use strict\";\n\nconst SQ3 = Math.sqrt(3);\n\n/* ============ 재질 정의 ============\n   개념: Al = 정육면체 가운데가 빔 → 면이 쉽게 뒤틀림\n        Fe = 정육면체 가운데가 채워짐 → 중심 원자가 버팀\n        Ti = 육각 + 층 사이가 채워져 맞물림 → 거의 못 움직임        */\nconst MATERIALS = {\n  Al: {\n    name:'알루미늄', struct:'면심입방 FCC',\n    sub:'정육면체 · 가운데 비어 있음',\n    k:950, yieldStrain:0.026, plasticRate:0.65, breakStrain:0.7, offSlipBreak:0.7,\n    slipTest: () => true,\n    mobility: () => 1,\n    tint:['#eef3f9','#aab6c6','#525f70'],\n    shape:'원자가 정육면체의 <b>8개 꼭짓점과 6개 면의 한가운데<\/b>에만 있고, 정육면체의 <b>속(중심)은 텅 비어 있습니다<\/b>(화면의 점선 원). 상자 속을 받쳐주는 기둥이 없는 셈입니다.',\n    move:'속이 비어 있으니 정육면체의 <b>면이 마름모꼴로 쉽게 뒤틀리고<\/b>, 원자층이 낮은 힘에도 미끄러집니다. <span class=\"ok\">✓ 어느 방향으로 당겨도<\/span> 끌려 나오고, 놓아도 변형된 모양이 그대로 남습니다. 알루미늄 포일이 손으로도 접히는 이유입니다.',\n    legend:'<i class=\"dash\"><\/i> 비어 있는 중심 &nbsp; <i class=\"wire\"><\/i> 정육면체 윤곽 — 뒤틀리는 모습을 관찰하세요'\n  },\n  Fe: {\n    name:'철', struct:'체심입방 BCC',\n    sub:'정육면체 · 가운데 채워짐',\n    k:3000, yieldStrain:0.085, plasticRate:0.35, breakStrain:0.5, offSlipBreak:0.5,\n    slipTest: () => true,\n    mobility: u => {\n      let best = 0;\n      for (const sx of [1,-1]) for (const sy of [1,-1]){\n        const d = Math.abs(u[0]*sx + u[1]*sy + u[2]) / SQ3;\n        if (d > best) best = d;\n      }\n      return Math.max(0, (best - 0.577) / 0.423) * 0.75 + 0.15;\n    },\n    tint:['#e2eaf2','#8fa0b4','#3e4e61'],\n    shape:'원자가 정육면체의 8개 꼭짓점에 있고, <b>한가운데에도 원자가 꽉 차 있습니다<\/b>(주황 테두리). 이 중심 원자가 대각선 결합 8개로 모든 꼭짓점을 붙들어, 상자 속의 <b>버팀목<\/b> 역할을 합니다.',\n    move:'면이 뒤틀리려면 중심 원자를 밀어내야 하므로 알루미늄보다 <b>훨씬 큰 힘<\/b>이 필요합니다. <span class=\"ok\">✓ 대각선 방향<\/span>으로는 큰 힘에서 끌려 나오지만, <span class=\"no\">△ 면과 수직인 방향<\/span>은 버팀목이 정면으로 버텨 뻑뻑합니다. 그래서 철은 강하지만, 한계를 넘으면 결국 변형되는 \"질긴\" 금속입니다.',\n    legend:'<i class=\"amber\"><\/i> 가운데를 채운 원자(버팀목) &nbsp; <i class=\"wire\"><\/i> 정육면체 윤곽 · 가는 선 = 보조 결합'\n  },\n  Ti: {\n    name:'티타늄', struct:'조밀육방 HCP',\n    sub:'육각기둥 · 층 사이까지 채워짐',\n    k:2400, yieldStrain:0.13, plasticRate:0.32, breakStrain:0.7, offSlipBreak:0.16,\n    slipTest: u => Math.abs(u[2]) < 0.35,\n    mobility: u => Math.pow(Math.hypot(u[0], u[1]), 2.5) * 0.6,\n    tint:['#dde1ea','#9298a6','#454a58'],\n    shape:'원자가 <b>육각형<\/b>으로 배열된 층이 쌓여 있고, <b>층과 층 사이의 빈틈에도 원자가 끼워져<\/b>(주황 테두리) 위아래 층이 톱니바퀴처럼 <b>서로 맞물려<\/b> 있습니다.',\n    move:'맞물린 구조라서 움직일 길이 거의 없습니다. <span class=\"ok\">✓ 수평 방향<\/span>으로만 층이 겨우 미끄러질 수 있는데 그마저 큰 힘이 필요하고, <span class=\"no\">✕ 수직 방향<\/span>은 사이에 낀 원자가 걸려 <b>아예 끌려 나오지 않습니다<\/b>. 억지로 계속 당기면 미끄러지는 대신 결합이 <b>뚝 끊어져(균열)<\/b> 버립니다. 티타늄이 셋 중 가장 변형이 어려운 이유입니다.',\n    legend:'<i class=\"amber\"><\/i> 층 사이에 끼운 원자(맞물림) &nbsp; <i class=\"wire\"><\/i> 육각기둥 윤곽'\n  }\n};\nlet matKey = 'Al';\n\n/* ============ 온도 (3단계) ============\n   낮음: 한계를 넘겨 계속 당기면 깨짐(취성) · 중간: 한계에서 멈추고 깨지지 않음 · 높음: 한계 범위가 늘어남 */\nconst TEMP = {\n  low:  { label:'낮음', stretch:1.0, yield:1.25, rate:0.75, brittle:true,\n          desc:'<b>차갑게 식은 상태.<\/b> 원자가 덜 움직여 잘 늘어나지 않고, 한계까지 늘어난 뒤에도 계속 당기면 결합이 <b>깨집니다<\/b>(취성 파괴).' },\n  mid:  { label:'중간', stretch:1.0, yield:1.0,  rate:1.0,  brittle:false,\n          desc:'<b>상온.<\/b> 결합이 한계까지 늘어나면 그 자리에서 멈추고, <b>더 이상 당겨지지 않습니다.<\/b> 깨지지도 않습니다.' },\n  high: { label:'높음', stretch:1.7, yield:0.6,  rate:1.35, brittle:false,\n          desc:'<b>뜨겁게 달군 상태.<\/b> 원자가 활발해져 같은 힘으로도 <b>더 멀리까지<\/b> 늘어나고 더 쉽게 미끄러집니다(열간 가공 원리).' }\n};\nlet tempKey = 'mid';\n\n/* 고정 파라미터 (옵션 제거됨) */\nconst SPEED = 1.0, HAND = 26, ATOM_R = 0.38;\n\n/* ============ DOM ============ */\nconst $ = id => document.getElementById(id);\nconst cv = $('cv'), ctx = cv.getContext('2d');\nconst stage = $('stage'), hint = $('hint');\nconst statusEl = $('status'), gaugeFill = $('gaugeFill');\nconst chkSlip = $('chkSlip'), chkSpin = $('chkSpin'), chkCell = $('chkCell');\n\nconst P = { zoom:100 };\n$('sZoom').addEventListener('input', e => {\n  P.zoom = +e.target.value;\n  $('oZoom').textContent = P.zoom;\n});\n\n/* ============ 캔버스 / 카메라 ============ */\nlet W=0, H=0;\nconst cam = { yaw:-0.5, pitch:0.3, dist:600 };\nfunction resize(){\n  const r = stage.getBoundingClientRect();\n  const dpr = Math.min(window.devicePixelRatio||1, 2);\n  W = Math.max(2, Math.round(r.width*dpr));\n  H = Math.max(2, Math.round(r.height*dpr));\n  cv.width = W; cv.height = H;\n  buildLattice();\n}\nnew ResizeObserver(resize).observe(stage);\n\nlet cosA=1,sinA=0,cosB=1,sinB=0;\nfunction updateRot(){\n  cosA=Math.cos(cam.yaw); sinA=Math.sin(cam.yaw);\n  cosB=Math.cos(cam.pitch); sinB=Math.sin(cam.pitch);\n}\nfunction project(x,y,z,out){\n  const X1 = x*cosA - y*sinA, Y1 = x*sinA + y*cosA;\n  const Y2 = Y1*cosB - z*sinB, Z2 = Y1*sinB + z*cosB;\n  const depth = Y2 + cam.dist*(100/P.zoom);\n  const f = H*1.25;\n  out[0] = W/2 + X1*f/depth;\n  out[1] = H/2 - Z2*f/depth;\n  out[2] = depth;\n  out[3] = f/depth;\n}\nfunction screenAxes(){\n  return [\n    [cosA, -sinA, 0],\n    [sinB*sinA, sinB*cosA, cosB]\n  ];\n}\n\n/* ============ 3D 격자 (단위셀 3개) ============ */\nlet atoms=[], bonds=[], cracks=[];\nlet cellEdges=[];   // 단위격자 윤곽선: [ai, bi] 원자 인덱스 쌍 — 원자와 함께 뒤틀림\nlet ghostCells=[];  // Al의 '빈 중심': 8개 꼭짓점 인덱스 배열 (평균 위치에 점선 원)\nlet s=110, bboxR=200, contactD=0;\nlet slipCount=0, brokenCount=0, recentSlip=0, recentBreak=0;\nlet dispForce=0, dragMob=-1, recentLimit=0;\n\nfunction buildLattice(){\n  if (!W) return;\n  const mat = MATERIALS[matKey];\n  atoms=[]; bonds=[]; cracks=[]; cellEdges=[]; ghostCells=[];\n  slipCount=0; brokenCount=0; dragMob=-1;\n\n  s = 110;\n  contactD = s*0.92;\n  const raw = [];\n  const idxMap = new Map();\n  const push = (x,y,z,core,key) => {\n    raw.push([x,y,z,core]);\n    if (key) idxMap.set(key, raw.length-1);\n  };\n\n  if (matKey==='Al'){\n    const h = s/Math.SQRT2;\n    for (let i=0;i<=6;i++) for (let j=0;j<=2;j++) for (let k=0;k<=2;k++)\n      if ((i+j+k)%2===0) push(i*h, j*h, k*h, false, i+','+j+','+k);\n  } else if (matKey==='Fe'){\n    const h = s/SQ3;\n    for (let i=0;i<=6;i++) for (let j=0;j<=2;j++) for (let k=0;k<=2;k++){\n      const pe = i%2===0 && j%2===0 && k%2===0;\n      const po = i%2===1 && j%2===1 && k%2===1;\n      if (pe||po) push(i*h, j*h, k*h, po, i+','+j+','+k); // 체심 원자 = core\n    }\n  } else {\n    const rowH = s*SQ3/2, layerH = s*1.587/2;\n    for (let m=0;m<3;m++){\n      const B = m%2===1;\n      const ox = B? s/2 : 0, oy = B? s*SQ3/6 : 0;\n      for (let j=0;j<3;j++){\n        const rOff = (j%2)? s/2 : 0;\n        const n = (j%2)? 3 : 4;\n        for (let i=0;i<n;i++)\n          push(ox+rOff+i*s, oy+j*rowH, m*layerH, B, 'L'+m+':'+j+':'+i); // 중간층 = core\n      }\n    }\n  }\n\n  let mnx=1e9,mny=1e9,mnz=1e9,mxx=-1e9,mxy=-1e9,mxz=-1e9;\n  for (const p of raw){\n    mnx=Math.min(mnx,p[0]); mxx=Math.max(mxx,p[0]);\n    mny=Math.min(mny,p[1]); mxy=Math.max(mxy,p[1]);\n    mnz=Math.min(mnz,p[2]); mxz=Math.max(mxz,p[2]);\n  }\n  const ccx=(mnx+mxx)/2, ccy=(mny+mxy)/2, ccz=(mnz+mxz)/2;\n  for (const p of raw){\n    atoms.push({x:p[0]-ccx, y:p[1]-ccy, z:p[2]-ccz,\n      vx:0,vy:0,vz:0, ox:p[0]-ccx, oy:p[1]-ccy, oz:p[2]-ccz,\n      pin:false, core:p[3], hl:0});\n  }\n  bboxR = Math.max(mxx-mnx, mxy-mny, mxz-mnz)/2;\n  cam.dist = Math.max(mxx-mnx, mxz-mnz)*1.9 + s*2;\n\n  /* --- 단위격자 윤곽선 --- */\n  const edgeSet = new Set();\n  const addEdge = (a,b) => {\n    if (a==null||b==null) return;\n    const key = a<b? a+'-'+b : b+'-'+a;\n    if (edgeSet.has(key)) return;\n    edgeSet.add(key);\n    cellEdges.push([a,b]);\n  };\n  if (matKey==='Al' || matKey==='Fe'){\n    for (let c=0;c<3;c++){\n      const x0=2*c, x1=2*c+2;\n      const C = [\n        [x0,0,0],[x1,0,0],[x1,2,0],[x0,2,0],\n        [x0,0,2],[x1,0,2],[x1,2,2],[x0,2,2]\n      ].map(p=>idxMap.get(p.join(',')));\n      // 아랫면·윗면·기둥 12개 모서리\n      for (let i=0;i<4;i++){\n        addEdge(C[i], C[(i+1)%4]);\n        addEdge(C[4+i], C[4+((i+1)%4)]);\n        addEdge(C[i], C[4+i]);\n      }\n      if (matKey==='Al') ghostCells.push(C); // 빈 중심 = 꼭짓점 평균 위치\n    }\n  } else {\n    /* HCP: 중앙 원자를 둘러싼 육각형(아래층·위층) + 세로 기둥 = 육각기둥 */\n    for (const m of [0,2]){\n      // 층의 무게중심에 가장 가까운, 같은 층 이웃 6개를 가진 원자 찾기\n      const layer = [];\n      for (let i=0;i<atoms.length;i++){\n        // 층 판별: z가 m*layerH 근처\n        const zl = (m*s*1.587/2) - ccz;\n        if (Math.abs(atoms[i].oz - zl) < s*0.2) layer.push(i);\n      }\n      let center=-1, best=1e18;\n      for (const i of layer){\n        const a=atoms[i];\n        const nb = layer.filter(j=>{\n          if (j===i) return false;\n          const b=atoms[j];\n          const d=Math.hypot(b.ox-a.ox, b.oy-a.oy);\n          return d>s*0.9 && d<s*1.1;\n        });\n        if (nb.length>=6){\n          const d2=a.ox*a.ox+a.oy*a.oy;\n          if (d2<best){ best=d2; center=i; }\n        }\n      }\n      if (center>=0){\n        const a=atoms[center];\n        const ring = layer\n          .filter(j=>{\n            const b=atoms[j];\n            const d=Math.hypot(b.ox-a.ox, b.oy-a.oy);\n            return j!==center && d>s*0.9 && d<s*1.1;\n          })\n          .sort((p,q)=>{\n            const A=atoms[p], B=atoms[q];\n            return Math.atan2(A.oy-a.oy,A.ox-a.ox) - Math.atan2(B.oy-a.oy,B.ox-a.ox);\n          });\n        if (m===0) hexBottom = ring; else hexTop = ring;\n      }\n    }\n    if (hexBottom.length===6 && hexTop.length===6){\n      // 위층에서 아래층과 같은 (x,y)를 가진 원자로 기둥 정렬\n      const matched = hexBottom.map(bi=>{\n        const b=atoms[bi];\n        let best=-1, bd=1e18;\n        for (const ti of hexTop){\n          const t=atoms[ti];\n          const d=Math.hypot(t.ox-b.ox, t.oy-b.oy);\n          if (d<bd){ bd=d; best=ti; }\n        }\n        return best;\n      });\n      for (let i=0;i<6;i++){\n        addEdge(hexBottom[i], hexBottom[(i+1)%6]);\n        addEdge(matched[i], matched[(i+1)%6]);\n        addEdge(hexBottom[i], matched[i]);\n      }\n    }\n    hexBottom=[]; hexTop=[];\n  }\n\n  /* --- 결합 --- */\n  const maxCut = matKey==='Fe' ? s*1.2 : s*1.12;\n  for (let i=0;i<atoms.length;i++){\n    for (let j=i+1;j<atoms.length;j++){\n      const a=atoms[i], b=atoms[j];\n      const dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z;\n      const d2=dx*dx+dy*dy+dz*dz;\n      if (d2 < maxCut*maxCut && d2 > s*s*0.25){\n        const d=Math.sqrt(d2);\n        const u=[dx/d,dy/d,dz/d];\n        const sec = d > s*1.05;\n        bonds.push({a:i,b:j,rest:d,rest0:d,u,\n          slip: sec? false : mat.slipTest(u),\n          kf: sec? 0.55 : 1, sec, broken:false, flash:0, hot:0});\n      }\n    }\n  }\n\n  let minX=1e9;\n  for (const a of atoms) if (a.ox<minX) minX=a.ox;\n  for (const a of atoms) a.pin = a.ox < minX + s*0.55;\n}\nlet hexBottom=[], hexTop=[];\n\n/* ============ 포인터 (덩어리 그립) ============ */\nconst pointer = {x:0,y:0,down:false,grab:-1,rotating:false,lx:0,ly:0};\nlet grip = [];\nconst proj=[0,0,0,0];\nfunction toCanvas(e){\n  const r=cv.getBoundingClientRect();\n  return [(e.clientX-r.left)/r.width*W, (e.clientY-r.top)/r.height*H];\n}\ncv.addEventListener('pointerdown', e => {\n  cv.setPointerCapture(e.pointerId);\n  const [x,y]=toCanvas(e);\n  pointer.x=x; pointer.y=y; pointer.lx=x; pointer.ly=y; pointer.down=true;\n  hint.classList.add('hide');\n  if (e.shiftKey){ pointer.rotating=true; pointer.grab=-1; cv.classList.add('grabbing'); return; }\n  updateRot();\n  let best=-1, bestScore=1e18;\n  for (let i=0;i<atoms.length;i++){\n    const a=atoms[i];\n    if (a.pin) continue;\n    project(a.x,a.y,a.z,proj);\n    const d=Math.hypot(proj[0]-x, proj[1]-y);\n    const r = s*ATOM_R*proj[3];\n    if (d < r*1.5 + 16){\n      const score = proj[2]*1000 + d;\n      if (score<bestScore){ bestScore=score; best=i; }\n    }\n  }\n  pointer.grab=best;\n  pointer.rotating = best<0;\n  grip = [];\n  if (best>=0){\n    const g=atoms[best];\n    const sigma = 1.35*s;\n    for (let i=0;i<atoms.length;i++){\n      const a=atoms[i];\n      if (a.pin) continue;\n      const d=Math.hypot(a.x-g.x, a.y-g.y, a.z-g.z);\n      const w=Math.exp(-(d*d)/(2*sigma*sigma));\n      if (w>0.06) grip.push({i,w});\n    }\n  }\n  cv.classList.add('grabbing');\n});\ncv.addEventListener('pointermove', e => {\n  const [x,y]=toCanvas(e);\n  const dx=x-pointer.lx, dy=y-pointer.ly;\n  if (e.shiftKey && !(pointer.down && pointer.grab>=0)){\n    cam.yaw += dx*0.006;\n    cam.pitch = Math.max(-1.35, Math.min(1.35, cam.pitch + dy*0.006));\n  } else if (pointer.down && pointer.rotating){\n    cam.yaw += dx*0.005;\n    cam.pitch = Math.max(-1.35, Math.min(1.35, cam.pitch + dy*0.005));\n  }\n  pointer.lx=x; pointer.ly=y;\n  pointer.x=x; pointer.y=y;\n});\nconst release=()=>{ pointer.down=false; pointer.grab=-1; pointer.rotating=false; dragMob=-1; grip=[]; cv.classList.remove('grabbing'); };\ncv.addEventListener('pointerup', release);\ncv.addEventListener('pointercancel', release);\ncv.addEventListener('wheel', e => {\n  e.preventDefault();\n  P.zoom = Math.max(60, Math.min(180, P.zoom - Math.sign(e.deltaY)*8));\n  $('sZoom').value=P.zoom; $('oZoom').textContent=P.zoom;\n}, {passive:false});\n\n/* ============ 물리 ============ */\nfunction physics(rawDt){\n  const mat = MATERIALS[matKey];\n  const steps=3;\n  const dt = Math.min(rawDt,0.033)*SPEED/steps;\n\n  for (let st=0; st<steps; st++){\n    let pf=0;\n    if (pointer.down && pointer.grab>=0 && grip.length){\n      const a=atoms[pointer.grab];\n      updateRot();\n      project(a.x,a.y,a.z,proj);\n      const f=H*1.25;\n      const wdx=(pointer.x-proj[0])*proj[2]/f;\n      const wdy=-(pointer.y-proj[1])*proj[2]/f;\n      const [R,U]=screenAxes();\n      const tx=R[0]*wdx+U[0]*wdy, ty=R[1]*wdx+U[1]*wdy, tz=R[2]*wdx+U[2]*wdy;\n      const tm=Math.hypot(tx,ty,tz);\n      if (tm>1e-3){\n        const u=[tx/tm,ty/tm,tz/tm];\n        const mob = mat.mobility(u);\n        dragMob = mob;\n        const kp = HAND*(0.18+0.82*mob)*1.3;\n        let fx=tx*kp, fy=ty*kp, fz=tz*kp;\n        const fm=Math.hypot(fx,fy,fz), fcap=8500;\n        if (fm>fcap){ fx*=fcap/fm; fy*=fcap/fm; fz*=fcap/fm; }\n        for (const gp of grip){\n          const at=atoms[gp.i];\n          at.vx+=fx*gp.w*dt; at.vy+=fy*gp.w*dt; at.vz+=fz*gp.w*dt;\n        }\n        pf=Math.min(1,fm/fcap);\n      }\n    }\n    dispForce += (pf-dispForce)*0.25;\n\n    for (const bd of bonds){\n      if (bd.broken) continue;\n      const A=atoms[bd.a], B=atoms[bd.b];\n      const dx=B.x-A.x, dy=B.y-A.y, dz=B.z-A.z;\n      const d=Math.hypot(dx,dy,dz)||1e-6;\n      const strain=(d-bd.rest)/bd.rest;\n      const ux=dx/d, uy=dy/d, uz=dz/d;\n      const rv=(B.vx-A.vx)*ux+(B.vy-A.vy)*uy+(B.vz-A.vz)*uz;\n      const ft=(mat.k*bd.kf*strain+rv*14)*dt;\n      if (!A.pin){ A.vx+=ux*ft; A.vy+=uy*ft; A.vz+=uz*ft; }\n      if (!B.pin){ B.vx-=ux*ft; B.vy-=uy*ft; B.vz-=uz*ft; }\n\n      const abs=Math.abs(strain);\n      const tmp=TEMP[tempKey];\n      if (bd.slip && abs>mat.yieldStrain*tmp.yield){\n        bd.rest += (d-bd.rest)*mat.plasticRate*tmp.rate*dt*22;\n        bd.flash=1; slipCount++; recentSlip=1.2;\n        A.hl=0.5; B.hl=0.5;\n      }\n      /* 신장 한계: 한계에 닿으면 위치를 구속해 더 이상 당겨지지 않음 */\n      const limit=(bd.slip? mat.breakStrain : mat.offSlipBreak)*tmp.stretch;\n      if (strain > limit){\n        recentLimit = 0.4;\n        const excess = d - bd.rest*(1+limit);\n        const wa=A.pin?0:(B.pin?1:0.5), wb=B.pin?0:(A.pin?1:0.5);\n        A.x+=ux*excess*wa; A.y+=uy*excess*wa; A.z+=uz*excess*wa;\n        B.x-=ux*excess*wb; B.y-=uy*excess*wb; B.z-=uz*excess*wb;\n        const sep=(B.vx-A.vx)*ux+(B.vy-A.vy)*uy+(B.vz-A.vz)*uz;\n        if (sep>0){ /* 멀어지는 속도 제거 */\n          A.vx+=ux*sep*wa; A.vy+=uy*sep*wa; A.vz+=uz*sep*wa;\n          B.vx-=ux*sep*wb; B.vy-=uy*sep*wb; B.vz-=uz*sep*wb;\n        }\n        if (tmp.brittle){\n          bd.hot += dt;                     /* 낮은 온도: 한계에서 버티다 깨짐 */\n          if (bd.hot > 0.45) breakBond(bd,A,B);\n        }\n      } else if (bd.hot>0) bd.hot=Math.max(0,bd.hot-dt*2);\n      if (bd.flash>0) bd.flash-=dt*3;\n    }\n\n    /* 강체 구 접촉: 원자는 절대 겹치지 않음 */\n    const cd = contactD, cd2 = cd*cd;\n    for (let i=0;i<atoms.length;i++){\n      const A=atoms[i];\n      for (let j=i+1;j<atoms.length;j++){\n        const B=atoms[j];\n        const dx=B.x-A.x, dy=B.y-A.y, dz=B.z-A.z;\n        const d2=dx*dx+dy*dy+dz*dz;\n        if (d2 >= cd2 || d2 < 1e-6) continue;\n        const d=Math.sqrt(d2);\n        const ov=(cd-d)/cd;\n        const ux=dx/d, uy=dy/d, uz=dz/d;\n        const rv=(B.vx-A.vx)*ux+(B.vy-A.vy)*uy+(B.vz-A.vz)*uz;\n        const F=(9000*ov*ov + Math.min(0,rv)*-24)*dt;\n        if (!A.pin){ A.vx-=ux*F; A.vy-=uy*F; A.vz-=uz*F; }\n        if (!B.pin){ B.vx+=ux*F; B.vy+=uy*F; B.vz+=uz*F; }\n        const corr=(cd-d)*0.35;\n        const wa=A.pin?0:(B.pin?1:0.5), wb=B.pin?0:(A.pin?1:0.5);\n        A.x-=ux*corr*wa; A.y-=uy*corr*wa; A.z-=uz*corr*wa;\n        B.x+=ux*corr*wb; B.y+=uy*corr*wb; B.z+=uz*corr*wb;\n      }\n    }\n\n    const gd=Math.exp(-2.4*dt);\n    const lim=bboxR*3;\n    for (const a of atoms){\n      if (a.hl>0) a.hl-=dt*1.4;\n      if (a.pin){ a.vx=a.vy=a.vz=0; continue; }\n      a.vx*=gd; a.vy*=gd; a.vz*=gd;\n      const sp=Math.hypot(a.vx,a.vy,a.vz), vmax=2200;\n      if (sp>vmax){ const q=vmax/sp; a.vx*=q; a.vy*=q; a.vz*=q; }\n      a.x+=a.vx*dt; a.y+=a.vy*dt; a.z+=a.vz*dt;\n      if(a.x<-lim)a.x=-lim; if(a.x>lim)a.x=lim;\n      if(a.y<-lim)a.y=-lim; if(a.y>lim)a.y=lim;\n      if(a.z<-lim)a.z=-lim; if(a.z>lim)a.z=lim;\n    }\n  }\n  recentSlip=Math.max(0,recentSlip-rawDt);\n  recentBreak=Math.max(0,recentBreak-rawDt);\n  recentLimit=Math.max(0,recentLimit-rawDt);\n}\nfunction breakBond(bd,A,B){\n  if (bd.broken) return;\n  bd.broken=true; brokenCount++; recentBreak=2.5;\n  cracks.push({x:(A.x+B.x)/2,y:(A.y+B.y)/2,z:(A.z+B.z)/2,t:1,ang:Math.random()*Math.PI});\n}\n\n/* ============ 구 스프라이트 ============ */\nconst spriteCache=new Map();\nfunction sphereSprite(){\n  if (spriteCache.has(matKey)) return spriteCache.get(matKey);\n  const [hi,mid,lo]=MATERIALS[matKey].tint;\n  const S=128, c=document.createElement('canvas');\n  c.width=c.height=S;\n  const g=c.getContext('2d');\n  const gr=g.createRadialGradient(S*0.36,S*0.32,S*0.06,S*0.5,S*0.5,S*0.5);\n  gr.addColorStop(0,hi); gr.addColorStop(0.55,mid); gr.addColorStop(1,lo);\n  g.fillStyle=gr;\n  g.beginPath(); g.arc(S/2,S/2,S/2-1,0,Math.PI*2); g.fill();\n  spriteCache.set(matKey,c);\n  return c;\n}\n\n/* ============ 렌더 ============ */\nconst drawables=[];\nconst pA=[0,0,0,0], pB=[0,0,0,0];\nlet gripW = new Map();\nfunction draw(){\n  updateRot();\n  ctx.clearRect(0,0,W,H);\n  const g=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*0.72);\n  g.addColorStop(0,'#10141c'); g.addColorStop(1,'#000');\n  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);\n\n  const mat=MATERIALS[matKey];\n  drawables.length=0;\n  gripW.clear();\n  if (pointer.down) for (const gp of grip) gripW.set(gp.i, gp.w);\n\n  if (chkSlip.checked){\n    for (const pl of slipPlanes()){\n      let ds=0;\n      const pts=pl.map(p=>{ project(p[0],p[1],p[2],pA); ds+=pA[2]; return [pA[0],pA[1]]; });\n      drawables.push({d:ds/4+s*2.2, type:2, pts});\n    }\n  }\n\n  /* 단위격자 윤곽선 — 원자와 함께 뒤틀림 */\n  if (chkCell.checked){\n    for (const [ai,bi] of cellEdges){\n      const A=atoms[ai], B=atoms[bi];\n      project(A.x,A.y,A.z,pA); project(B.x,B.y,B.z,pB);\n      drawables.push({d:(pA[2]+pB[2])/2 - 1, type:4,\n        x1:pA[0],y1:pA[1],x2:pB[0],y2:pB[1], sc:(pA[3]+pB[3])/2});\n    }\n    /* Al: 비어 있는 중심 표시 */\n    for (const cell of ghostCells){\n      let gx=0,gy=0,gz=0;\n      for (const ci of cell){ gx+=atoms[ci].x; gy+=atoms[ci].y; gz+=atoms[ci].z; }\n      project(gx/8, gy/8, gz/8, pA);\n      drawables.push({d:pA[2], type:5, x:pA[0], y:pA[1], r:s*ATOM_R*0.7*pA[3]});\n    }\n  }\n\n  for (const bd of bonds){\n    if (bd.broken) continue;\n    const A=atoms[bd.a], B=atoms[bd.b];\n    project(A.x,A.y,A.z,pA); project(B.x,B.y,B.z,pB);\n    const dd=Math.hypot(B.x-A.x,B.y-A.y,B.z-A.z);\n    const strain=Math.abs((dd-bd.rest)/bd.rest);\n    const lim=(bd.slip? mat.breakStrain : mat.offSlipBreak)*TEMP[tempKey].stretch;\n    drawables.push({d:(pA[2]+pB[2])/2, type:0, x1:pA[0],y1:pA[1],x2:pB[0],y2:pB[1],\n      t:Math.min(1,strain/lim), flash:bd.flash, sc:(pA[3]+pB[3])/2, sec:bd.sec});\n  }\n\n  const sprite=sphereSprite();\n  const baseR=s*ATOM_R;\n  for (let i=0;i<atoms.length;i++){\n    const a=atoms[i];\n    project(a.x,a.y,a.z,pA);\n    drawables.push({d:pA[2], type:1, x:pA[0], y:pA[1], r:baseR*pA[3], pin:a.pin,\n      core:a.core, gw:gripW.get(i)||0, hl:a.hl});\n  }\n  let grabScr=null;\n  if (pointer.grab>=0 && pointer.down){\n    const a=atoms[pointer.grab];\n    project(a.x,a.y,a.z,pA);\n    grabScr=[pA[0],pA[1],baseR*pA[3]];\n  }\n\n  for (let i=cracks.length-1;i>=0;i--){\n    const c=cracks[i]; c.t-=0.008;\n    if (c.t<=0){ cracks.splice(i,1); continue; }\n    project(c.x,c.y,c.z,pA);\n    drawables.push({d:pA[2]-1, type:3, x:pA[0], y:pA[1], sc:pA[3], t:c.t, ang:c.ang});\n  }\n\n  drawables.sort((a,b)=>b.d-a.d);\n\n  const base=cam.dist*(100/P.zoom);\n  const minD=base-bboxR*1.4, maxD=base+bboxR*1.4;\n  ctx.lineCap='round';\n  for (const o of drawables){\n    if (o.type===0){\n      let r,gc,b;\n      const t=o.t;\n      if (t<0.5){ const u=t*2; r=95+u*160; gc=115+u*85; b=145-u*85; }\n      else { const u=(t-0.5)*2; r=255; gc=200-u*150; b=60-u*30; }\n      let alpha=(o.sec?0.3:0.48)+t*0.5;\n      if (o.flash>0){ r=120; gc=220; b=255; alpha=Math.min(1,alpha+o.flash*0.6); }\n      ctx.strokeStyle=`rgba(${r|0},${gc|0},${b|0},${alpha.toFixed(2)})`;\n      ctx.lineWidth=Math.max(1.1, s*(o.sec?0.045:0.085)*o.sc*(1+t*0.7));\n      ctx.beginPath(); ctx.moveTo(o.x1,o.y1); ctx.lineTo(o.x2,o.y2); ctx.stroke();\n    } else if (o.type===1){\n      const dim=Math.max(0,Math.min(0.5,(o.d-minD)/(maxD-minD)*0.5));\n      ctx.drawImage(sprite,o.x-o.r,o.y-o.r,o.r*2,o.r*2);\n      if (dim>0.04){\n        ctx.globalAlpha=dim; ctx.fillStyle='#000';\n        ctx.beginPath(); ctx.arc(o.x,o.y,o.r,0,Math.PI*2); ctx.fill();\n        ctx.globalAlpha=1;\n      }\n      if (o.core){\n        ctx.strokeStyle='rgba(255,176,84,0.95)';\n        ctx.lineWidth=Math.max(1.6,o.r*0.13);\n        ctx.beginPath(); ctx.arc(o.x,o.y,o.r*1.04,0,Math.PI*2); ctx.stroke();\n      }\n      if (o.hl>0){\n        ctx.strokeStyle=`rgba(120,220,255,${Math.min(0.9,o.hl*1.8).toFixed(2)})`;\n        ctx.lineWidth=Math.max(1.5,o.r*0.12);\n        ctx.beginPath(); ctx.arc(o.x,o.y,o.r*1.14,0,Math.PI*2); ctx.stroke();\n      }\n      if (o.gw>0){\n        ctx.strokeStyle=`rgba(255,213,76,${(0.2+o.gw*0.6).toFixed(2)})`;\n        ctx.lineWidth=Math.max(1.4,o.r*0.11);\n        ctx.beginPath(); ctx.arc(o.x,o.y,o.r*1.2,0,Math.PI*2); ctx.stroke();\n      }\n      if (o.pin){\n        ctx.strokeStyle='rgba(76,195,255,0.85)';\n        ctx.lineWidth=Math.max(1.4,o.r*0.1);\n        ctx.beginPath(); ctx.arc(o.x,o.y,o.r*1.07,0,Math.PI*2); ctx.stroke();\n      }\n    } else if (o.type===2){\n      ctx.fillStyle='rgba(76,195,255,0.06)';\n      ctx.strokeStyle='rgba(76,195,255,0.3)';\n      ctx.lineWidth=1;\n      ctx.setLineDash([5,6]);\n      ctx.beginPath();\n      ctx.moveTo(o.pts[0][0],o.pts[0][1]);\n      for (let i=1;i<4;i++) ctx.lineTo(o.pts[i][0],o.pts[i][1]);\n      ctx.closePath(); ctx.fill(); ctx.stroke();\n      ctx.setLineDash([]);\n    } else if (o.type===4){\n      ctx.strokeStyle='rgba(235,242,255,0.5)';\n      ctx.lineWidth=Math.max(1, s*0.028*o.sc);\n      ctx.beginPath(); ctx.moveTo(o.x1,o.y1); ctx.lineTo(o.x2,o.y2); ctx.stroke();\n    } else if (o.type===5){\n      ctx.setLineDash([4,5]);\n      ctx.strokeStyle='rgba(255,255,255,0.4)';\n      ctx.lineWidth=1.4;\n      ctx.beginPath(); ctx.arc(o.x,o.y,o.r,0,Math.PI*2); ctx.stroke();\n      ctx.setLineDash([]);\n    } else {\n      const len=s*0.45*o.sc;\n      ctx.strokeStyle=`rgba(255,60,60,${(0.4+o.t*0.6).toFixed(2)})`;\n      ctx.lineWidth=Math.max(1.5,s*0.07*o.sc);\n      const ca=Math.cos(o.ang), sa=Math.sin(o.ang);\n      ctx.beginPath();\n      ctx.moveTo(o.x-ca*len,o.y-sa*len);\n      ctx.lineTo(o.x-ca*len*0.2+len*0.16,o.y-sa*len*0.2);\n      ctx.lineTo(o.x+ca*len*0.2-len*0.16,o.y+sa*len*0.2);\n      ctx.lineTo(o.x+ca*len,o.y+sa*len);\n      ctx.stroke();\n    }\n  }\n\n  if (grabScr){\n    let col='255,213,76';\n    if (dragMob>=0){\n      const m=Math.min(1,dragMob/0.6);\n      col = `${Math.round(255-(255-109)*m)},${Math.round(109+(255-109)*m)},110`;\n    }\n    ctx.strokeStyle=`rgba(${col},0.95)`;\n    ctx.lineWidth=Math.max(2,grabScr[2]*0.13);\n    ctx.beginPath(); ctx.arc(grabScr[0],grabScr[1],grabScr[2]*1.24,0,Math.PI*2); ctx.stroke();\n    ctx.setLineDash([6,6]);\n    ctx.strokeStyle=`rgba(${col},0.55)`;\n    ctx.beginPath(); ctx.moveTo(grabScr[0],grabScr[1]); ctx.lineTo(pointer.x,pointer.y); ctx.stroke();\n    ctx.setLineDash([]);\n  }\n}\n\nfunction slipPlanes(){\n  const hx=bboxR*1.15, hy=bboxR*0.85;\n  if (matKey==='Ti'){\n    const layerH=s*1.587/2;\n    return [-0.5,0.5].map(m=>{\n      const z=m*layerH;\n      return [[-hx,-hy,z],[hx,-hy,z],[hx,hy,z],[-hx,hy,z]];\n    });\n  }\n  if (matKey==='Al'){\n    return [-0.62,0.62].map(t=>\n      [[-hx,-hy,-t*hy],[hx,-hy,-t*hy],[hx,hy,t*hy],[-hx,hy,t*hy]]\n    );\n  }\n  return [-0.85,0.85].map(t=>\n    [[-hx,-hy,-t*hy],[hx,-hy,-t*hy],[hx,hy,t*hy],[-hx,hy,t*hy]]\n  );\n}\n\n/* ============ 상태 표시 ============ */\nfunction updateHUD(){\n  gaugeFill.style.width=Math.min(100,dispForce*100).toFixed(0)+'%';\n  const mat=MATERIALS[matKey];\n  let msg;\n  if (recentBreak>0) msg=`<b class=\"no\">균열!<\/b> 낮은 온도에서는 한계를 넘기면 결합이 끊어집니다 (누적 ${brokenCount})`;\n  else if (recentLimit>0){\n    msg = TEMP[tempKey].brittle\n      ? `<b class=\"no\">한계!<\/b> 이대로 계속 당기면 곧 깨집니다 (낮은 온도)`\n      : `<b>한계 도달<\/b> — 결합이 최대로 늘어나 더 이상 당겨지지 않습니다`;\n  }\n  else if (pointer.down && pointer.grab>=0 && dragMob>=0){\n    if (dragMob>0.5) msg=`<b class=\"ok\">✓ 미끄러질 수 있는 방향<\/b> — 원자층이 끌려 나옵니다`;\n    else if (dragMob>0.2) msg=`<b>△ 어려운 방향<\/b> — 구조가 버텨서 큰 힘이 필요합니다`;\n    else msg=`<b class=\"no\">✕ 잠긴 방향<\/b> — 구조가 맞물려 끌려 나오지 않습니다`;\n  }\n  else if (recentSlip>0) msg=`<b>슬립!<\/b> 결정면을 따라 원자층이 미끄러졌습니다 — ${mat.struct}`;\n  else if (matKey==='Al') msg=`<b>알루미늄<\/b> — 속이 빈 정육면체. 점선 원(빈 중심)을 보며 당겨 보세요`;\n  else if (matKey==='Fe') msg=`<b>철<\/b> — 주황 테두리 원자가 정육면체 속을 버티고 있습니다`;\n  else msg=`<b>티타늄<\/b> — 주황 원자가 층 사이에 끼어 맞물려 있습니다. 수직으로 당겨 보세요`;\n  statusEl.innerHTML=msg;\n}\n\n/* ============ 재질 UI ============ */\nconst matBtns={Al:$('matAl'),Fe:$('matFe'),Ti:$('matTi')};\nfunction setMaterial(k){\n  matKey=k;\n  spriteCache.clear();\n  for (const m in matBtns) matBtns[m].classList.toggle('on',m===k);\n  const mat=MATERIALS[k];\n  $('matTitle').innerHTML=`${mat.name} <em>· ${mat.struct}<\/em>`;\n  $('matSub').textContent=mat.sub;\n  $('descShape').innerHTML=mat.shape;\n  $('descMove').innerHTML=mat.move;\n  $('legend').innerHTML=mat.legend;\n  drawCellIcon(k);\n  buildLattice();\n}\nfor (const k in matBtns) matBtns[k].addEventListener('click',()=>setMaterial(k));\n\nconst tempBtns={low:$('tempLow'), mid:$('tempMid'), high:$('tempHigh')};\nfunction setTemp(k){\n  tempKey=k;\n  for (const t in tempBtns) tempBtns[t].classList.toggle('on', t===k);\n  $('tempDesc').innerHTML = TEMP[k].desc;\n  for (const bd of bonds) bd.hot=0;\n}\nfor (const k in tempBtns) tempBtns[k].addEventListener('click',()=>setTemp(k));\n\nfunction drawCellIcon(k){\n  const svg=$('cellIcon');\n  const circle=(x,y,r,extra)=>`<circle cx=\"${x}\" cy=\"${y}\" r=\"${r}\" fill=\"url(#m)\"${extra||''}/>`;\n  const grad=`<defs><radialGradient id=\"m\" cx=\"0.35\" cy=\"0.32\" r=\"0.9\">\n    <stop offset=\"0\" stop-color=\"#eef2f7\"/><stop offset=\"0.6\" stop-color=\"#9aa8ba\"/><stop offset=\"1\" stop-color=\"#4c5a6c\"/>\n  <\/radialGradient><\/defs>`;\n  let body='';\n  if (k==='Fe'){\n    const c=[[10,10],[42,10],[10,42],[42,42]];\n    body='<rect x=\"10\" y=\"10\" width=\"32\" height=\"32\" fill=\"none\" stroke=\"#5a6a80\" stroke-width=\"1.2\"/>'\n      + c.map(p=>circle(p[0],p[1],8)).join('')\n      + `<circle cx=\"26\" cy=\"26\" r=\"8\" fill=\"url(#m)\" stroke=\"#ffb054\" stroke-width=\"2\"/>`;\n  } else if (k==='Al'){\n    const c=[[9,9],[43,9],[9,43],[43,43]], f=[[26,9],[9,26],[43,26],[26,43]];\n    body='<rect x=\"9\" y=\"9\" width=\"34\" height=\"34\" fill=\"none\" stroke=\"#5a6a80\" stroke-width=\"1.2\"/>'\n      + c.map(p=>circle(p[0],p[1],7)).join('')\n      + f.map(p=>circle(p[0],p[1],7)).join('')\n      + '<circle cx=\"26\" cy=\"26\" r=\"6\" fill=\"none\" stroke=\"rgba(255,255,255,.55)\" stroke-width=\"1.4\" stroke-dasharray=\"3 3\"/>';\n  } else {\n    const pts=[[26,8],[13,15],[39,15],[13,37],[39,37],[26,44]];\n    const mid=[[19,26],[33,26]];\n    body='<polygon points=\"26,8 39,15 39,37 26,44 13,37 13,15\" fill=\"none\" stroke=\"#5a6a80\" stroke-width=\"1.2\"/>'\n      + pts.map(p=>circle(p[0],p[1],6.5)).join('')\n      + mid.map(p=>`<circle cx=\"${p[0]}\" cy=\"${p[1]}\" r=\"6.5\" fill=\"url(#m)\" stroke=\"#ffb054\" stroke-width=\"2\"/>`).join('');\n  }\n  svg.innerHTML=grad+body;\n}\n\n/* ============ 제어 ============ */\nconst pauseBtn=$('pauseBtn');\nlet paused=false;\npauseBtn.addEventListener('click',()=>{\n  paused=!paused;\n  pauseBtn.textContent=paused?'재생':'멈춤';\n  pauseBtn.classList.toggle('paused',paused);\n});\nwindow.addEventListener('keydown',e=>{\n  if (e.code==='Space' && document.activeElement.tagName!=='INPUT'){\n    e.preventDefault(); pauseBtn.click();\n  }\n});\n$('resetBtn').addEventListener('click',()=>buildLattice());\n\n/* ============ 루프 ============ */\nlet last=performance.now();\nfunction loop(now){\n  requestAnimationFrame(loop);\n  const dt=(now-last)/1000; last=now;\n  if (chkSpin.checked && !pointer.down) cam.yaw += dt*0.25;\n  if (!paused) physics(dt);\n  draw();\n  updateHUD();\n}\n\nsetMaterial('Al');\nsetTemp('mid');\nresize();\nrequestAnimationFrame(loop);\n\n})();\n<\/script>\n<\/body>\n<\/html>\n";
 
-/* ============ DOM & 상태 ============ */
-const cv = document.getElementById('cv');
-const ctx = cv.getContext('2d');
-const stage = document.getElementById('stage');
-const hint = document.getElementById('hint');
-
-const $ = id => document.getElementById(id);
-const sliders = {
-  speed:$('sSpeed'), size:$('sSize'), visc:$('sVisc'), gloss:$('sGloss'), opacity:$('sOpacity'),
-  irr:$('sIrr'), life:$('sLife'), oil:$('sOil')
+const frames = {
+  fluid: document.getElementById('frameFluid'),
+  crystal: document.getElementById('frameCrystal')
 };
-const outputs = {
-  speed:$('oSpeed'), size:$('oSize'), visc:$('oVisc'), gloss:$('oGloss'), opacity:$('oOpacity'),
-  irr:$('oIrr'), life:$('oLife'), oil:$('oOil')
+const tabs = {
+  fluid: document.getElementById('tabFluid'),
+  crystal: document.getElementById('tabCrystal')
 };
-const colors = { water:$('cWater'), oil:$('cOil'), bg:$('cBg') };
 
-const P = {
-  speed:50, size:135, visc:12, gloss:80, opacity:58, irr:28, life:14, oilRatio:40,
-  waterRGB:[255,255,255], oilRGB:[255,46,46], bgRGB:[0,0,0]
-};
-let spawnMode = 'water'; // 'water' | 'oil' | 'mix'
+frames.fluid.srcdoc = DOC_FLUID;
+let crystalLoaded = false;
 
-function hexToRgb(h){
-  return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
-}
-/* 채도 강화: 셰이딩에 쓰는 액체 색을 더 쨍하게 */
-function boostSat(rgb, s){
-  const [r,g,b] = rgb;
-  const l = 0.299*r + 0.587*g + 0.114*b;
-  const f = c => Math.max(0, Math.min(255, l + (c-l)*s));
-  return [f(r), f(g), f(b)];
-}
-
-for (const k in sliders){
-  sliders[k].addEventListener('input', () => {
-    const v = +sliders[k].value;
-    outputs[k].textContent = v;
-    if (k === 'oil') P.oilRatio = v; else P[k] = v;
-  });
-}
-colors.water.addEventListener('input', e => P.waterRGB = hexToRgb(e.target.value));
-colors.oil  .addEventListener('input', e => P.oilRGB   = hexToRgb(e.target.value));
-colors.bg   .addEventListener('input', e => { P.bgRGB = hexToRgb(e.target.value); buildBg(); });
-
-/* 떨어뜨릴 액체 선택 */
-const modeBtns = { water:$('modeWater'), oil:$('modeOil'), mix:$('modeMix') };
-const oilRow = $('oilRow');
-function setMode(m){
-  spawnMode = m;
-  for (const k in modeBtns) modeBtns[k].classList.toggle('on', k===m);
-  oilRow.classList.toggle('dimmed', m!=='mix'); // 비율 슬라이더는 혼합 모드에서만
-}
-modeBtns.water.addEventListener('click', () => setMode('water'));
-modeBtns.oil  .addEventListener('click', () => setMode('oil'));
-modeBtns.mix  .addEventListener('click', () => setMode('mix'));
-setMode('water');
-
-/* ============ 캔버스 / 스칼라 필드 ============ */
-const FS = 3;               // 필드 다운스케일 (작을수록 선명)
-let W = 0, H = 0;
-let fw = 0, fh = 0;
-let fieldW, fieldO, tmpF;
-let img, off, offCtx;
-let bgBuf;
-
-function resize(){
-  const r = stage.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  W = Math.max(2, Math.round(r.width * dpr));
-  H = Math.max(2, Math.round(r.height * dpr));
-  cv.width = W; cv.height = H;
-  fw = Math.max(2, Math.ceil(W / FS));
-  fh = Math.max(2, Math.ceil(H / FS));
-  fieldW = new Float32Array(fw * fh);
-  fieldO = new Float32Array(fw * fh);
-  tmpF   = new Float32Array(fw * fh);
-  off = document.createElement('canvas');
-  off.width = fw; off.height = fh;
-  offCtx = off.getContext('2d');
-  img = offCtx.createImageData(fw, fh);
-  bgBuf = new Float32Array(fw * fh * 3);
-  buildBg();
-}
-new ResizeObserver(resize).observe(stage);
-resize();
-
-/* 배경 버퍼: 은은한 비네트 (굴절 왜곡이 보이도록) */
-function buildBg(){
-  if (!bgBuf) return;
-  const [br,bg_,bb] = P.bgRGB;
-  const cx = fw/2, cy = fh/2, maxD = Math.hypot(cx,cy);
-  for (let y=0; y<fh; y++){
-    for (let x=0; x<fw; x++){
-      const d = Math.hypot(x-cx, y-cy)/maxD;
-      const k = 1.04 - d*d*0.16;
-      const i = (y*fw+x)*3;
-      bgBuf[i]=Math.min(255,br*k); bgBuf[i+1]=Math.min(255,bg_*k); bgBuf[i+2]=Math.min(255,bb*k);
-    }
+function show(view){
+  for (const k in frames){
+    frames[k].classList.toggle('hidden', k!==view);
+    tabs[k].classList.toggle('on', k===view);
+  }
+  if (view==='crystal' && !crystalLoaded){
+    frames.crystal.srcdoc = DOC_CRYSTAL;  // 처음 열 때 로드 (보이는 상태에서 캔버스 크기 정상 계산)
+    crystalLoaded = true;
   }
 }
-
-/* ============ 입자 & 물결 ============ */
-const MAX_P = 220;
-const particles = [];
-
-function spawnParticle(x, y){
-  if (particles.length >= MAX_P) particles.shift();
-  let type;
-  if (spawnMode === 'water') type = 0;
-  else if (spawnMode === 'oil') type = 1;
-  else type = Math.random()*100 < P.oilRatio ? 1 : 0;
-  const r = P.size * (0.75 + Math.random()*0.5);
-  particles.push({
-    x, y,
-    vx:(Math.random()-0.5)*220, vy:(Math.random()-0.4)*160,
-    r, type,
-    life:P.life, maxLife:P.life, age:0,
-    phase:Math.random()*Math.PI*2
-  });
-}
-
-/* ============ 포인터 ============ */
-const pointer = {x:-9999, y:-9999, inside:false, down:false};
-let lastSpawn = 0, lastSpawnPos = null;
-
-function toCanvas(e){
-  const r = cv.getBoundingClientRect();
-  return [ (e.clientX - r.left)/r.width * W, (e.clientY - r.top)/r.height * H ];
-}
-cv.addEventListener('pointerdown', e => {
-  cv.setPointerCapture(e.pointerId);
-  const [x,y] = toCanvas(e);
-  pointer.x=x; pointer.y=y; pointer.inside=true; pointer.down=true;
-  hint.classList.add('hide');
-  spawnParticle(x,y);
-  lastSpawn = performance.now(); lastSpawnPos=[x,y];
-});
-cv.addEventListener('pointermove', e => {
-  const [x,y] = toCanvas(e);
-  pointer.x=x; pointer.y=y; pointer.inside=true;
-  if (pointer.down){
-    const now = performance.now();
-    const dist = lastSpawnPos ? Math.hypot(x-lastSpawnPos[0], y-lastSpawnPos[1]) : 1e9;
-    if (now - lastSpawn > 80 || dist > P.size*0.9){
-      spawnParticle(x,y);
-      lastSpawn = now; lastSpawnPos=[x,y];
-    }
-  }
-});
-const release = () => { pointer.down=false; };
-cv.addEventListener('pointerup', release);
-cv.addEventListener('pointercancel', release);
-cv.addEventListener('pointerleave', () => { pointer.inside=false; pointer.down=false; });
-
-/* ============ 물리 ============ */
-function physics(dt, time){
-  dt *= P.speed / 100;                           // 전역 속도 배율
-  const damp = Math.exp(-P.visc * 0.055 * dt);   // 점도 감쇠 (지수형)
-  const G_WATER = 300, G_OIL = -130;             // 물은 가라앉고 기름은 떠오름
-
-  for (let i=particles.length-1; i>=0; i--){
-    const p = particles[i];
-    p.age += dt; p.life -= dt;
-    if (p.life <= 0){ particles.splice(i,1); continue; }
-
-    // 중력 / 부력
-    p.vy += (p.type===0 ? G_WATER : G_OIL) * dt;
-
-    // 배경 대류: 은은하게 계속 일렁이는 힘
-    const drift = 1 + (100-P.visc)/100;
-    p.vx += Math.sin(time*1.1 + p.phase*2.3) * 95 * drift * dt;
-    p.vy += Math.cos(time*0.9 + p.phase*1.7) * 65 * drift * dt;
-
-    // 포인터 회피 (호버 시 밀려남)
-    if (pointer.inside && !pointer.down){
-      const dx = p.x - pointer.x, dy = p.y - pointer.y;
-      const d = Math.hypot(dx,dy), R = 130 + p.r*0.5;
-      if (d < R && d > 0.01){
-        const f = (1 - d/R) * 2200;
-        p.vx += dx/d * f * dt; p.vy += dy/d * f * dt;
-      }
-    }
-    p.vx *= damp; p.vy *= damp;
-  }
-
-  // 쌍 상호작용: 같은 상(相)은 응집, 다른 상은 강한 반발
-  const n = particles.length;
-  for (let i=0; i<n; i++){
-    const a = particles[i];
-    for (let j=i+1; j<n; j++){
-      const b = particles[j];
-      const dx = b.x-a.x, dy = b.y-a.y;
-      const d2 = dx*dx+dy*dy;
-      const same = a.type===b.type;
-      const range = (a.r+b.r) * (same ? 0.72 : 1.28);
-      if (d2 > range*range || d2 < 1e-4) continue;
-      const d = Math.sqrt(d2);
-      const overlap = 1 - d/range;
-      const k = same ? 1100 : 4200;
-      const f = overlap*overlap * k;
-      const ux = dx/d, uy = dy/d;
-      a.vx -= ux*f*dt; a.vy -= uy*f*dt;
-      b.vx += ux*f*dt; b.vy += uy*f*dt;
-      if (same && overlap < 0.45){
-        const c = 320*dt;
-        a.vx += ux*c; a.vy += uy*c;
-        b.vx -= ux*c; b.vy -= uy*c;
-      }
-    }
-  }
-
-  // 비혼화 배출: 반대 상(相)의 필드 내부에 있으면 가장 가까운 경계 쪽으로 짜내듯 밀어냄
-  if (fw > 4){
-    for (const p of particles){
-      const opp = p.type===0 ? fieldO : fieldW;   // 반대 액체의 스칼라 필드
-      let cx = (p.x/FS)|0, cy = (p.y/FS)|0;
-      if (cx<2) cx=2; else if (cx>fw-3) cx=fw-3;
-      if (cy<2) cy=2; else if (cy>fh-3) cy=fh-3;
-      const idx = cy*fw+cx;
-      const val = opp[idx];
-      if (val < 0.18) continue;                   // 반대 액체 속에 잠겨있지 않음
-      let gx = opp[idx+2] - opp[idx-2];
-      let gy = opp[idx+2*fw] - opp[idx-2*fw];
-      let gm = Math.hypot(gx,gy);
-      if (gm < 0.015){                            // 정중앙: 대칭 깨뜨리기
-        const a = p.phase + p.age*3;
-        gx = -Math.cos(a); gy = -Math.sin(a); gm = 1;
-      }
-      const depth = Math.min(1.6, val);           // 깊이 잠길수록 강하게
-      const F = 5200 * depth;
-      p.vx -= gx/gm * F * dt;                     // 필드 내리막(경계) 방향으로 배출
-      p.vy -= gy/gm * F * dt;
-      p.vx *= Math.exp(-1.6*dt*depth);            // 배출 중 과속 방지용 점성
-      p.vy *= Math.exp(-1.6*dt*depth);
-    }
-  }
-
-  // 이동 + 벽 처리
-  for (const p of particles){
-    const vmax = 1100;
-    const sp = Math.hypot(p.vx,p.vy);
-    if (sp > vmax){ p.vx = p.vx/sp*vmax; p.vy = p.vy/sp*vmax; }
-    p.x += p.vx*dt; p.y += p.vy*dt;
-    const m = p.r*0.42;
-    if (p.x < m){ p.x=m; p.vx = Math.abs(p.vx)*0.55; }
-    if (p.x > W-m){ p.x=W-m; p.vx = -Math.abs(p.vx)*0.55; }
-    if (p.y < m){ p.y=m; p.vy = Math.abs(p.vy)*0.55; }
-    if (p.y > H-m){ p.y=H-m; p.vy = -Math.abs(p.vy)*0.5; p.vx *= 0.97; }
-  }
-}
-
-/* ============ 필드 생성 & 블러 ============ */
-function splat(time){
-  fieldW.fill(0); fieldO.fill(0);
-  const irr = P.irr/100;
-  for (const p of particles){
-    const lifeFrac = p.life / p.maxLife;
-    const grow = Math.min(1, p.age/0.3);
-    const fade = Math.min(1, lifeFrac*3);
-    const wob = 1 + irr*0.28*Math.sin(time*2.6 + p.phase);
-    const R = Math.max(3, p.r * grow * fade * wob) / FS;
-    const cx = p.x/FS + irr*(p.r*0.15/FS)*Math.sin(time*2.0+p.phase*2);
-    const cy = p.y/FS + irr*(p.r*0.15/FS)*Math.cos(time*2.4+p.phase);
-    const field = p.type===0 ? fieldW : fieldO;
-    const R2 = R*R;
-    const x0 = Math.max(0, Math.floor(cx-R)), x1 = Math.min(fw-1, Math.ceil(cx+R));
-    const y0 = Math.max(0, Math.floor(cy-R)), y1 = Math.min(fh-1, Math.ceil(cy+R));
-    for (let y=y0; y<=y1; y++){
-      const dy = y-cy, dy2 = dy*dy, row = y*fw;
-      for (let x=x0; x<=x1; x++){
-        const dx = x-cx;
-        const q = (dx*dx+dy2)/R2;
-        if (q < 1){
-          const t = 1-q;
-          field[row+x] += t*t*1.5;
-        }
-      }
-    }
-  }
-  blur3(fieldW); blur3(fieldO);
-}
-
-function blur3(f){ // 분리형 박스 블러 1패스: 병합은 매끄럽게, 윤곽은 유지
-  for (let y=0; y<fh; y++){
-    const row = y*fw;
-    let prev = f[row];
-    for (let x=1; x<fw-1; x++){
-      const c = f[row+x];
-      tmpF[row+x] = (prev + c + f[row+x+1]) / 3;
-      prev = c;
-    }
-    tmpF[row] = f[row]; tmpF[row+fw-1] = f[row+fw-1];
-  }
-  for (let x=0; x<fw; x++){
-    let prev = tmpF[x];
-    for (let y=1; y<fh-1; y++){
-      const i = y*fw+x;
-      const c = tmpF[i];
-      f[i] = (prev + c + tmpF[i+fw]) / 3;
-      prev = c;
-    }
-    f[x] = tmpF[x]; f[(fh-1)*fw+x] = tmpF[(fh-1)*fw+x];
-  }
-}
-
-/* ============ 픽셀 셰이딩 (법선 · 조명 · 굴절 · 그림자 · 윤곽) ============ */
-const smooth = (a,b,v) => { const t = Math.min(1, Math.max(0, (v-a)/(b-a))); return t*t*(3-2*t); };
-
-function shade(){
-  const d = img.data;
-  const T0 = 0.30, T1 = 0.375;            // 좁은 밴드 → 또렷한 외곽선
-  const HSC = 9;
-  let lx=-0.45, ly=-0.62, lz=0.65;
-  const lm = Math.hypot(lx,ly,lz); lx/=lm; ly/=lm; lz/=lm;
-  let hx=lx, hy=ly, hz=lz+1;
-  const hm = Math.hypot(hx,hy,hz); hx/=hm; hy/=hm; hz/=hm;
-
-  const shin = 10 + P.gloss*1.6;
-  const specI = (P.gloss/100)*1.3;
-  const alphaBase = 0.14 + P.opacity*0.0082;
-  const refrK = 6;
-  const [wr,wg,wb] = boostSat(P.waterRGB, 1.45);
-  const [or_,og,ob] = boostSat(P.oilRGB, 1.45);
-  // 그림자 오프셋 (광원 반대 방향, 필드 셀 단위)
-  const sdx = 3, sdy = 5;
-  const bgIsLight = (P.bgRGB[0]+P.bgRGB[1]+P.bgRGB[2]) > 380;
-
-  for (let y=0; y<fh; y++){
-    const row = y*fw;
-    const yU = y>0 ? row-fw : row, yD = y<fh-1 ? row+fw : row;
-    for (let x=0; x<fw; x++){
-      const i = row+x, o4 = i*4, o3 = i*3;
-      const vW = fieldW[i], vO = fieldO[i];
-      const v = vW + vO;
-
-      if (v < T0){ // 배경 (+부드러운 낙하 그림자)
-        let br = bgBuf[o3], bgc = bgBuf[o3+1], bb = bgBuf[o3+2];
-        const sx0 = x-sdx < 0 ? 0 : x-sdx;
-        const sy0 = y-sdy < 0 ? 0 : y-sdy;
-        const si = sy0*fw + sx0;
-        const vs = fieldW[si] + fieldO[si];
-        if (vs > T0){
-          const sk = 1 - (bgIsLight?0.15:0.28) * smooth(T0, T0+0.35, vs);
-          br*=sk; bgc*=sk; bb*=sk;
-        }
-        d[o4]=br; d[o4+1]=bgc; d[o4+2]=bb; d[o4+3]=255;
-        continue;
-      }
-
-      // 법선
-      const xl = x>0 ? i-1 : i, xr = x<fw-1 ? i+1 : i;
-      const gx = (fieldW[xr]+fieldO[xr]) - (fieldW[xl]+fieldO[xl]);
-      const gy = (fieldW[x+yD]+fieldO[x+yD]) - (fieldW[x+yU]+fieldO[x+yU]);
-      let nx = -gx*HSC, ny = -gy*HSC, nz = 1;
-      const nm = Math.hypot(nx,ny,nz); nx/=nm; ny/=nm; nz/=nm;
-
-      // 굴절: 법선 방향으로 배경 샘플 오프셋
-      let sx = x + (nx*refrK|0), sy = y + (ny*refrK|0);
-      if (sx<0) sx=0; else if (sx>=fw) sx=fw-1;
-      if (sy<0) sy=0; else if (sy>=fh) sy=fh-1;
-      const b3 = (sy*fw+sx)*3;
-      const bgR = bgBuf[b3], bgG = bgBuf[b3+1], bgB = bgBuf[b3+2];
-
-      // 조명
-      const ndl = Math.max(0, nx*lx+ny*ly+nz*lz);
-      const shadeMul = 0.62 + 0.5*ndl;
-      const ndh = Math.max(0, nx*hx+ny*hy+nz*hz);
-      let spec = Math.pow(ndh, shin) * specI;
-      spec += Math.pow(ndh, 7) * 0.10 * (P.gloss/100);   // 넓은 윤광
-      const specC = spec*255;
-      const fres = Math.pow(1-nz, 1.25);                 // 프레넬: 가장자리 진하게
-
-      const isOil = vO > vW;
-      const LR = isOil?or_:wr, LG = isOil?og:wg, LB = isOil?ob:wb;
-
-      const edge = smooth(T0, T1, v);
-      let a = alphaBase * (0.42 + 0.95*fres) * edge;     // 중앙은 맑고 테두리는 진하게
-      if (isOil) a *= 1.22;                              // 기름은 더 불투명
-      if (a > 0.97) a = 0.97;
-
-      let R = bgR*(1-a) + LR*shadeMul*a + specC;
-      let Gc = bgG*(1-a) + LG*shadeMul*a + specC;
-      let B = bgB*(1-a) + LB*shadeMul*a + specC;
-
-      // 또렷한 외곽 컨투어: 임계 밴드에서 어둡게
-      const contour = edge*(1-edge)*4;
-      if (contour > 0.02){
-        const ck = 1 - contour*0.52;
-        R*=ck; Gc*=ck; B*=ck;
-      }
-
-      // 물-기름 경계: 어두운 계면선
-      const boundary = Math.min(vW, vO);
-      if (boundary > 0.12){
-        const bk = 1 - Math.min(0.45, (boundary-0.12)*1.8);
-        R*=bk; Gc*=bk; B*=bk;
-      }
-
-      d[o4]   = R>255?255:R;
-      d[o4+1] = Gc>255?255:Gc;
-      d[o4+2] = B>255?255:B;
-      d[o4+3] = 255;
-    }
-  }
-  offCtx.putImageData(img, 0, 0);
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(off, 0, 0, W, H);
-}
-
-/* ============ 메인 루프 ============ */
-let paused = false, last = performance.now(), simTime = 0;
-function loop(now){
-  requestAnimationFrame(loop);
-  const dt = Math.min(0.033, (now-last)/1000);
-  last = now;
-  if (!paused){
-    simTime += dt * P.speed/100;
-    physics(dt, simTime);
-  }
-  splat(simTime);
-  shade();
-}
-requestAnimationFrame(loop);
-
-/* ============ 버튼 / 프리셋 ============ */
-const pauseBtn = $('pauseBtn');
-pauseBtn.addEventListener('click', () => {
-  paused = !paused;
-  pauseBtn.textContent = paused ? '재생' : '멈춤';
-  pauseBtn.classList.toggle('paused', paused);
-});
-window.addEventListener('keydown', e => {
-  if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT'){
-    e.preventDefault(); pauseBtn.click();
-  }
-});
-$('clearBtn').addEventListener('click', () => {
-  particles.length = 0;
-});
-
-function applyPreset(cfg){
-  for (const k of ['speed','size','visc','gloss','opacity','irr','life']){
-    sliders[k].value = cfg[k];
-    sliders[k].dispatchEvent(new Event('input'));
-  }
-  sliders.oil.value = cfg.oil;
-  sliders.oil.dispatchEvent(new Event('input'));
-  colors.water.value = cfg.water; colors.water.dispatchEvent(new Event('input'));
-  colors.oil.value   = cfg.oilC;  colors.oil.dispatchEvent(new Event('input'));
-  colors.bg.value    = cfg.bg;    colors.bg.dispatchEvent(new Event('input'));
-  setMode(cfg.mode || 'mix');
-}
-$('presetDrop').addEventListener('click', () => applyPreset({
-  speed:50, size:135, visc:10, gloss:82, opacity:58, irr:24, life:14, oil:40,
-  water:'#ffffff', oilC:'#ff2e2e', bg:'#000000', mode:'mix'
-}));
-$('presetLava').addEventListener('click', () => applyPreset({
-  speed:35, size:210, visc:55, gloss:60, opacity:80, irr:50, life:26, oil:60,
-  water:'#8b3fe4', oilC:'#ff2e63', bg:'#180a16', mode:'mix'
-}));
-$('presetMercury').addEventListener('click', () => applyPreset({
-  speed:45, size:150, visc:28, gloss:100, opacity:95, irr:8, life:18, oil:20,
-  water:'#d3dae6', oilC:'#6b7484', bg:'#07090d', mode:'water'
-}));
-
-/* 시작 데모 */
-setTimeout(() => {
-  const saved = spawnMode;
-  spawnMode = 'water';
-  for (let i=0; i<3; i++) spawnParticle(W*(0.28+Math.random()*0.25), H*(0.5+Math.random()*0.25));
-  spawnMode = 'oil';
-  for (let i=0; i<2; i++) spawnParticle(W*(0.58+Math.random()*0.2), H*(0.3+Math.random()*0.2));
-  spawnMode = saved;
-}, 300);
-
-})();
+tabs.fluid.addEventListener('click', ()=>show('fluid'));
+tabs.crystal.addEventListener('click', ()=>show('crystal'));
 </script>
 </body>
 </html>
